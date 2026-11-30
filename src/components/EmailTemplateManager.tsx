@@ -350,45 +350,111 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                 </span>
               </div>
 
-              <div className="p-6 space-y-4">
-                <div className="border-b border-gray-100 pb-3">
+              <div className="p-4 sm:p-6 bg-slate-100 space-y-4">
+                <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-1 text-xs text-gray-500">
                   <h3 className="text-base font-bold text-gray-900">
                     {previewSubject}
                   </h3>
-                  <div className="flex items-center justify-between mt-2 text-xs text-gray-500">
+                  <div className="flex items-center justify-between pt-1">
                     <div>
                       <span className="font-semibold text-gray-800">{senderName}</span> &lt;{senderEmail}&gt;
                     </div>
                     <div>Today, 10:45 AM</div>
                   </div>
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div>
                     To: Alex Rivera &lt;alex.rivera@stanford.edu&gt;
                   </div>
                 </div>
 
-                <div className="text-xs sm:text-sm text-gray-800 whitespace-pre-line leading-relaxed font-sans py-2">
-                  {previewBody}
-                </div>
+                {/* Decorated Google + Gemini Ambassador Email Card Preview */}
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                  {/* Top 4-Color Google Bar */}
+                  <div className="grid grid-cols-4 h-1.5 w-full">
+                    <div className="bg-[#4285F4]" />
+                    <div className="bg-[#EA4335]" />
+                    <div className="bg-[#FBBC05]" />
+                    <div className="bg-[#34A853]" />
+                  </div>
 
-                {/* Simulated Attachment Box */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between max-w-sm">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-8 h-8 bg-red-100 text-red-600 rounded flex items-center justify-center font-bold text-xs">
-                      PDF
+                  {/* Dark Header */}
+                  <div className="bg-[#131417] px-6 py-5 space-y-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="text-2xl font-bold tracking-tight leading-none select-none">
+                        <span className="text-[#4285F4]">G</span>
+                        <span className="text-[#EA4335]">o</span>
+                        <span className="text-[#FBBC05]">o</span>
+                        <span className="text-[#4285F4]">g</span>
+                        <span className="text-[#34A853]">l</span>
+                        <span className="text-[#EA4335]">e</span>
+                      </div>
+                      <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#1c1d22] border border-[#444746] text-xs font-semibold text-[#e8eaed]">
+                        <span className="text-[#a8c7fa]">&#10022;</span>
+                        <span>Gemini Ambassador</span>
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold text-gray-900">
-                        Google_Certificate_Alex_Rivera_GSAP-2026.pdf
-                      </p>
-                      <p className="text-[10px] text-gray-400">
-                        1.2 MB &bull; Digitally Signed
-                      </p>
+
+                    <div className="border-t border-[#282a30] pt-3">
+                      <div className="text-xs font-bold tracking-wider uppercase text-[#669df6]">
+                        GOOGLE STUDENT AMBASSADOR PROGRAM 2026
+                      </div>
+                      <div className="text-[11px] text-[#c4c7c5] mt-1">
+                        Alex Rivera &bull; Google Cloud &amp; AI Innovation Summit 2026
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="border-t border-gray-100 pt-3 text-[11px] text-gray-400">
-                  {footer}
+                  {/* Email Body */}
+                  <div className="p-6 space-y-5">
+                    <div className="text-xs sm:text-sm text-gray-800 whitespace-pre-line leading-relaxed font-sans">
+                      {previewBody}
+                    </div>
+
+                    <div className="p-4 bg-slate-50 border border-slate-200 border-l-4 border-l-[#4285F4] rounded-xl space-y-2 text-xs">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                        Online Verification &amp; LinkedIn Credentials
+                      </div>
+                      <div>
+                        <strong>Certificate ID:</strong>{' '}
+                        <span className="font-mono bg-white border border-slate-300 px-2 py-0.5 rounded font-bold text-blue-700">
+                          GSAP-2026-CA001-A9F82
+                        </span>
+                      </div>
+                      <div>
+                        <span className="inline-block bg-blue-600 text-white font-bold px-3.5 py-2 rounded-lg text-[11px]">
+                          Open Certificate Verification Page &rarr;
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Simulated Attachment Box */}
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between max-w-sm">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-8 h-8 bg-red-100 text-red-600 rounded flex items-center justify-center font-bold text-xs">
+                          PDF
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-gray-900">
+                            Google_Certificate_Alex_Rivera_GSAP-2026.pdf
+                          </p>
+                          <p className="text-[10px] text-gray-400">
+                            1.2 MB &bull; Digitally Signed
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-gray-100 pt-3 text-[11px] text-gray-400">
+                      {footer}
+                    </div>
+                  </div>
+
+                  {/* Bottom Accent Strip */}
+                  <div className="grid grid-cols-4 h-1 w-full">
+                    <div className="bg-[#4285F4]" />
+                    <div className="bg-[#EA4335]" />
+                    <div className="bg-[#FBBC05]" />
+                    <div className="bg-[#34A853]" />
+                  </div>
                 </div>
               </div>
             </div>

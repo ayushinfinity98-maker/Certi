@@ -187,64 +187,135 @@ function linkifyHtmlBody(text: string): string {
   );
 }
 
-function buildCertificateHtmlEmail(params: {
+export function buildBrandedEmailHtml(params: {
   bodyText: string;
   footerText: string;
-  certificateId: string;
-  verificationUrl: string;
-  studentName: string;
-  initiativeName: string;
-  fileLabel: string;
+  subtitle?: string;
+  certificateId?: string;
+  verificationUrl?: string;
+  studentName?: string;
+  initiativeName?: string;
+  fileLabel?: string;
 }): string {
-  const safeId = escapeEmailHtml(params.certificateId);
-  const safeUrl = escapeEmailHtml(params.verificationUrl);
-  const safeStudent = escapeEmailHtml(params.studentName);
-  const safeEvent = escapeEmailHtml(params.initiativeName);
-  const safeFileLabel = escapeEmailHtml(params.fileLabel);
+  const safeId = params.certificateId ? escapeEmailHtml(params.certificateId) : '';
+  const safeUrl = params.verificationUrl ? escapeEmailHtml(params.verificationUrl) : '';
+  const safeStudent = params.studentName ? escapeEmailHtml(params.studentName) : '';
+  const safeEvent = params.initiativeName ? escapeEmailHtml(params.initiativeName) : '';
+  const safeFileLabel = params.fileLabel ? escapeEmailHtml(params.fileLabel) : '';
+  const safeSubtitle = params.subtitle ? escapeEmailHtml(params.subtitle) : '';
 
-  return `<!DOCTYPE html>
-<html>
-<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: Arial, Helvetica, sans-serif; color: #1e293b;">
-  <div style="max-width: 640px; margin: 24px auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-    <div style="background: linear-gradient(135deg, #1d4ed8, #4338ca); padding: 20px 24px; color: #ffffff;">
-      <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.9; font-weight: bold;">Campus Ambassador System</div>
-      <div style="font-size: 18px; font-weight: bold; margin-top: 4px;">Official Certificate &amp; Verification Link</div>
-      <div style="font-size: 12px; opacity: 0.9; margin-top: 2px;">${safeStudent} &bull; ${safeEvent}</div>
-    </div>
-
-    <div style="padding: 24px;">
-      <div style="font-size: 14px; line-height: 1.65; color: #202124; white-space: pre-wrap;">${linkifyHtmlBody(params.bodyText)}</div>
-
-      <div style="margin-top: 24px; padding: 18px; background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;">
-        <div style="font-size: 12px; font-weight: bold; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px;">
+  const verificationCardHtml =
+    safeId && safeUrl
+      ? `
+      <div style="margin-top: 24px; padding: 18px 20px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #4285F4; border-radius: 12px;">
+        <div style="font-size: 11px; font-weight: 700; color: #1a73e8; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 10px;">
           Online Verification &amp; LinkedIn Credentials
         </div>
-
-        <div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;">
-          <strong>Attachment:</strong> ${safeFileLabel} attached to this email
-        </div>
+        ${
+          safeFileLabel
+            ? `<div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;"><strong>Attachment:</strong> ${safeFileLabel} attached to this email</div>`
+            : ''
+        }
         <div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;">
           <strong>Certificate ID:</strong>
-          <span style="font-family: monospace; background: #ffffff; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px; font-weight: bold; color: #1d4ed8;">${safeId}</span>
+          <span style="font-family: 'Courier New', Courier, monospace; background-color: #ffffff; border: 1px solid #cbd5e1; padding: 2px 8px; border-radius: 6px; font-weight: 700; color: #1a73e8;">${safeId}</span>
         </div>
         <div style="font-size: 13px; color: #1e293b; margin-bottom: 14px; word-break: break-all;">
           <strong>Verification Link:</strong>
-          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; text-decoration: underline;">${safeUrl}</a>
+          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #1a73e8; text-decoration: underline;">${safeUrl}</a>
         </div>
-
-        <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1d4ed8; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 11px 20px; border-radius: 10px;">
+        <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1a73e8; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 11px 20px; border-radius: 10px;">
           Open Certificate Verification Page &rarr;
         </a>
-
-        <div style="font-size: 11px; color: #475569; margin-top: 10px; line-height: 1.5;">
+        <div style="font-size: 11px; color: #64748b; margin-top: 10px; line-height: 1.5;">
           Open the link above anytime to view your certificate, copy your <strong>Certificate ID</strong> and <strong>Verification Link</strong>, see your live <strong>Verified On</strong> date, and add this credential directly to LinkedIn.
         </div>
-      </div>
+      </div>`
+      : '';
 
-      <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0 14px 0;" />
-      <div style="font-size: 12px; color: #64748b; line-height: 1.5;">${escapeEmailHtml(params.footerText)}</div>
-    </div>
-  </div>
+  return `<!DOCTYPE html>
+<html>
+<body style="margin: 0; padding: 0; background-color: #eef2f7; font-family: Arial, Helvetica, sans-serif; color: #202124;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #eef2f7; padding: 24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 640px; background-color: #ffffff; border: 1px solid #dadce0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);">
+          <!-- Top 4-Color Google Accent Bar -->
+          <tr>
+            <td>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td width="25%" height="5" style="background-color: #4285F4; font-size: 0; line-height: 0;">&nbsp;</td>
+                  <td width="25%" height="5" style="background-color: #EA4335; font-size: 0; line-height: 0;">&nbsp;</td>
+                  <td width="25%" height="5" style="background-color: #FBBC05; font-size: 0; line-height: 0;">&nbsp;</td>
+                  <td width="25%" height="5" style="background-color: #34A853; font-size: 0; line-height: 0;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Dark Google + Gemini Ambassador Branded Header -->
+          <tr>
+            <td style="background-color: #131417; padding: 22px 26px 20px 26px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td align="left" valign="middle" style="font-family: Arial, Helvetica, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.5px; line-height: 1;">
+                    <span style="color: #4285F4;">G</span><span style="color: #EA4335;">o</span><span style="color: #FBBC05;">o</span><span style="color: #4285F4;">g</span><span style="color: #34A853;">l</span><span style="color: #EA4335;">e</span>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; background-color: #1c1d22; border: 1px solid #444746; border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; color: #e8eaed; white-space: nowrap;">
+                      <span style="color: #a8c7fa; font-size: 13px;">&#10022;</span>&nbsp;Gemini Ambassador
+                    </span>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="border-top: 1px solid #282a30; margin: 16px 0 14px 0; font-size: 0; line-height: 0;">&nbsp;</div>
+
+              <div style="font-size: 13px; font-weight: 700; color: #669df6; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.4;">
+                GOOGLE STUDENT AMBASSADOR PROGRAM 2026
+              </div>
+              ${
+                safeStudent || safeEvent || safeSubtitle
+                  ? `<div style="font-size: 12px; color: #c4c7c5; margin-top: 6px; line-height: 1.4;">${
+                      safeStudent && safeEvent
+                        ? `${safeStudent} &bull; ${safeEvent}`
+                        : safeSubtitle || safeStudent || safeEvent
+                    }</div>`
+                  : ''
+              }
+            </td>
+          </tr>
+
+          <!-- Main White Content Area -->
+          <tr>
+            <td style="padding: 26px; background-color: #ffffff;">
+              <div style="font-size: 14px; line-height: 1.7; color: #202124; white-space: pre-wrap;">${linkifyHtmlBody(params.bodyText)}</div>
+
+              ${verificationCardHtml}
+
+              <div style="border-top: 1px solid #e2e8f0; margin: 24px 0 14px 0; font-size: 0; line-height: 0;">&nbsp;</div>
+              <div style="font-size: 12px; color: #5f6368; line-height: 1.55;">${escapeEmailHtml(params.footerText)}</div>
+            </td>
+          </tr>
+
+          <!-- Subtle Bottom Color Strip -->
+          <tr>
+            <td>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td width="25%" height="3" style="background-color: #4285F4; font-size: 0; line-height: 0;">&nbsp;</td>
+                  <td width="25%" height="3" style="background-color: #EA4335; font-size: 0; line-height: 0;">&nbsp;</td>
+                  <td width="25%" height="3" style="background-color: #FBBC05; font-size: 0; line-height: 0;">&nbsp;</td>
+                  <td width="25%" height="3" style="background-color: #34A853; font-size: 0; line-height: 0;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
@@ -331,7 +402,7 @@ export async function dispatchCertificateEmail(
         ? `Image Certificate (${attachmentFilename})`
         : `PDF Certificate (${attachmentFilename})`;
 
-    const htmlBody = buildCertificateHtmlEmail({
+    const htmlBody = buildBrandedEmailHtml({
       bodyText: finalBody,
       footerText: rendered.footer,
       certificateId: cert.certificateId,
@@ -406,12 +477,19 @@ export async function sendTestEmailViaGmail(params: {
       ? params.senderName.trim()
       : OFFICIAL_SENDER_NAME;
 
+  const htmlBody = buildBrandedEmailHtml({
+    bodyText: params.body,
+    footerText: params.footer,
+    subtitle: 'Official Certificate Communication Preview'
+  });
+
   return await sendEmailViaGmailApi({
     to: params.to,
     fromName: effectiveFromName,
     fromEmail: activeSenderEmail,
     subject: `[TEST] ${params.subject}`,
-    textBody: `${params.body}\n\n---\n${params.footer}`
+    textBody: `${params.body}\n\n---\n${params.footer}`,
+    htmlBody
   });
 }
 

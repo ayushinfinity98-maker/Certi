@@ -5,7 +5,9 @@ export const MAIN_ADMIN_EMAIL = 'ayushinfinity98@gmail.com';
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/presentations.readonly'
+  'https://www.googleapis.com/auth/presentations.readonly',
+  'https://www.googleapis.com/auth/spreadsheets.readonly',
+  'https://www.googleapis.com/auth/drive.readonly'
 ] as const;
 
 // Strictly in-memory token storage (never stored in localStorage, sessionStorage, or Firestore)
@@ -72,7 +74,7 @@ export function isAdminGmailAuthorized(): boolean {
 }
 
 /**
- * Prompts Google Sign-In popup requesting Gmail send & Google Slides read permissions,
+ * Prompts Google Sign-In popup requesting Gmail send, Google Slides, Google Sheets, and Google Drive read permissions,
  * keeping the resulting OAuth access token strictly in memory.
  */
 export async function authorizeGoogleWorkspacePopup(
@@ -91,7 +93,9 @@ export async function authorizeGoogleWorkspacePopup(
   const email = (result.user?.email || '').toLowerCase().trim();
 
   if (!accessToken) {
-    throw new Error('Google authorization completed, but no Workspace access token was returned. Please try again and allow Gmail and Google Slides access.');
+    throw new Error(
+      'Google authorization completed, but no Workspace access token was returned. Please try again and allow Gmail, Drive, and Sheets access.'
+    );
   }
 
   setWorkspaceAuthToken(accessToken, email);

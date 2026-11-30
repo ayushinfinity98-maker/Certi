@@ -134,9 +134,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
     isDeleting: boolean;
   } | null>(null);
 
+  const hasCheckedSeedRef = React.useRef(false);
+
   const loadData = async () => {
     try {
-      await checkAndSeedDemoDataIfEmpty();
+      if (!hasCheckedSeedRef.current) {
+        hasCheckedSeedRef.current = true;
+        await checkAndSeedDemoDataIfEmpty();
+      }
 
       const [loadedMetrics, logs, emailLogsSnap] = await Promise.all([
         getAdminSystemMetrics(),
@@ -305,7 +310,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
           ? `Deleted student ${targets[0].fullName} (${targets[0].email})${deleteCertificate && targets[0].certificateId ? ' and their issued certificate' : ''}.`
           : `Deleted ${targets.length} student records${deleteCertificate ? ' along with associated certificates' : ''}.`
       );
-      await loadData();
+      void loadData();
     } catch (err: any) {
       setDeletingStudentsState(prev =>
         prev ? { ...prev, isDeleting: false, error: err?.message || 'Failed to delete student record(s).' } : null
@@ -1910,7 +1915,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
           s => s.certificateStatus === 'issued' && s.certificateId
         ).length;
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !deletingStudentsState.isDeleting) {
+                setDeletingStudentsState(null);
+              }
+            }}
+          >
             <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
               <div className="flex items-center space-x-2.5">
                 <div className="p-2.5 bg-red-50 text-red-600 rounded-xl border border-red-100">

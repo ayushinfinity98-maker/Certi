@@ -104,6 +104,12 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
   const [editingCert, setEditingCert] = useState<Certificate | null>(null);
   const [issuingSingleStudent, setIssuingSingleStudent] = useState<Student | null>(null);
   const [emailingStudent, setEmailingStudent] = useState<Student | null>(null);
+  const [deletingStudentState, setDeletingStudentState] = useState<{
+    student: Student;
+    isDeleting: boolean;
+    error: string | null;
+  } | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const loadData = async () => {
     try {
@@ -175,58 +181,73 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
     await loadData();
   };
 
-  const handleDeleteStudent = async (student: Student) => {
-    if (!window.confirm(`Are you sure you want to delete ${student.fullName}?`)) return;
+  const handleDeleteStudent = (student: Student) => {
+    setActionNotice(null);
+    setDeletingStudentState({ student, isDeleting: false, error: null });
+  };
+
+  const handleConfirmDeleteStudent = async () => {
+    if (!deletingStudentState) return;
+    const target = deletingStudentState.student;
+    setDeletingStudentState(prev => (prev ? { ...prev, isDeleting: true, error: null } : null));
     try {
-      await deleteStudent(student.id, ca.uid, actorEmail);
-      await loadData();
+      await deleteStudent(target.id, ca.uid, actorEmail);
+      setStudents(prev => prev.filter(s => s.id !== target.id));
+      setDeletingStudentState(null);
+      setActionNotice({ type: 'success', message: `Deleted student ${target.fullName}.` });
+      void loadData();
     } catch (err: any) {
-      alert(`Could not delete: ${err.message}`);
+      setDeletingStudentState(prev =>
+        prev ? { ...prev, isDeleting: false, error: err?.message || 'Could not delete student.' } : null
+      );
     }
   };
 
   const handleBatchImport = async (studentsList: any) => {
     const res = await importStudentsBatch(studentsList, ca.uid, actorEmail);
-    await loadData();
+    void loadData();
     return res;
   };
 
   const handleIssueSingle = async (student: Student) => {
     setIssuingSingleStudent(student);
+    setActionNotice(null);
     try {
-      const { certificate, emailResult } = await issueCertificateForStudent(student, ca, actorEmail);
+      const { certificate } = await issueCertificateForStudent(student, ca, actorEmail);
       setViewingCertificate(certificate);
-      await loadData();
+      void loadData();
     } catch (err: any) {
-      alert(`Issuance failed: ${err.message}`);
+      setActionNotice({ type: 'error', message: `Issuance failed: ${err.message}` });
     } finally {
       setIssuingSingleStudent(null);
     }
   };
 
   const handleInspectCertificate = async (certificateId: string) => {
+    setActionNotice(null);
     try {
       const snap = await getDoc(doc(db, 'certificates', certificateId));
       if (snap.exists()) {
         setViewingCertificate(snap.data() as Certificate);
       } else {
-        alert('Certificate document not found.');
+        setActionNotice({ type: 'error', message: 'Certificate document not found.' });
       }
     } catch (err: any) {
-      alert(`Error loading certificate: ${err.message}`);
+      setActionNotice({ type: 'error', message: `Error loading certificate: ${err.message}` });
     }
   };
 
   const handleOpenEditCertificate = async (certificateId: string) => {
+    setActionNotice(null);
     try {
       const snap = await getDoc(doc(db, 'certificates', certificateId));
       if (snap.exists()) {
         setEditingCert(snap.data() as Certificate);
       } else {
-        alert('Certificate document not found.');
+        setActionNotice({ type: 'error', message: 'Certificate document not found.' });
       }
     } catch (err: any) {
-      alert(`Error loading certificate: ${err.message}`);
+      setActionNotice({ type: 'error', message: `Error loading certificate: ${err.message}` });
     }
   };
 
@@ -275,7 +296,25 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
 
   return (
     <div className="space-y-6">
-      
+      {actionNotice && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+            actionNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{actionNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="font-bold ml-3 hover:opacity-75"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* CA Profile Welcome Header */}
       <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-xs flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center space-x-4">
@@ -908,6 +947,55 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
           void loadData();
         }}
       />
+
+      {/* Delete Student Confirmation Modal */}
+      {deletingStudentState && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingStudentState.isDeleting) {
+              setDeletingStudentState(null);
+            }
+          }}
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-gray-900">Delete Student Record</h3>
+            <p className="text-xs text-gray-600">
+              Are you sure you want to permanently delete{' '}
+              <span className="font-bold text-gray-900">{deletingStudentState.student.fullName}</span> (
+              {deletingStudentState.student.email})?
+            </p>
+            {actionNotice && actionNotice.type === 'error' && (
+              <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                {actionNotice.message}
+              </div>
+            )}
+            {deletingStudentState.error && (
+              <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                {deletingStudentState.error}
+              </div>
+            )}
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletingStudentState(null)}
+                disabled={deletingStudentState.isDeleting}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteStudent}
+                disabled={deletingStudentState.isDeleting}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50"
+              >
+                {deletingStudentState.isDeleting ? 'Deleting...' : 'Delete Student'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

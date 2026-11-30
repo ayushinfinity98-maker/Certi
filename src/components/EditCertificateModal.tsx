@@ -136,7 +136,19 @@ export const EditCertificateModal: React.FC<EditCertificateModalProps> = ({
     setRecipientEmail(linkedStudent?.email || '');
     setErrorMsg(null);
     setSuccessMsg(null);
-  }, [certificate, linkedStudent, isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [certificate?.certificateId, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSaving, onClose]);
 
   if (!isOpen || !certificate) return null;
 
@@ -254,6 +266,11 @@ export const EditCertificateModal: React.FC<EditCertificateModalProps> = ({
       if (onSaved) {
         onSaved(res.certificate);
       }
+      if (!res.emailResult || res.emailResult.success || res.emailResult.queued) {
+        setTimeout(() => {
+          onClose();
+        }, 650);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to update certificate information.');
     } finally {
@@ -262,7 +279,14 @@ export const EditCertificateModal: React.FC<EditCertificateModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isSaving) {
+          onClose();
+        }
+      }}
+    >
       <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-gray-100 space-y-4 my-6 max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-gray-100">

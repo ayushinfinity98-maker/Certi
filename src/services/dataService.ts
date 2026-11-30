@@ -134,6 +134,25 @@ function stripUndefined<T>(value: T): T {
   }
   return value;
 }
+
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, ms);
+    promise.then(
+      (val) => {
+        if (timer) clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        if (timer) clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
  
 // Default Seed Data for 100% Reliability
 const INITIAL_CAS: CampusAmbassador[] = [
@@ -643,23 +662,33 @@ export async function deleteStudentsBulkByAdmin(
   const deletedCertIds: string[] = [];
 
   for (const student of students) {
-    await deleteDoc(doc(db, 'students', student.id));
-    if (ACTIVE_FIRESTORE_DB_ID !== '(default)') {
-      await deleteDoc(doc(defaultDb, 'students', student.id)).catch(() => {});
-    }
+    await withTimeout(
+      deleteDoc(doc(db, 'students', student.id)),
+      12000,
+      'Deleting student record from Firestore timed out. Please check your internet connection and try again.'
+    );
     deletedStudentIds.push(student.id);
 
     if (deleteCertificate) {
       if (student.certificateId) {
-        await deleteDoc(doc(db, 'certificates', student.certificateId));
-        if (ACTIVE_FIRESTORE_DB_ID !== '(default)') {
-          await deleteDoc(doc(defaultDb, 'certificates', student.certificateId)).catch(() => {});
-        }
+        await withTimeout(
+          deleteDoc(doc(db, 'certificates', student.certificateId)),
+          12000,
+          'Deleting associated certificate timed out. Please check your connection and try again.'
+        );
         deletedCertIds.push(student.certificateId);
       }
 
-      const logsSnap = await getDocs(query(collection(db, 'emailLogs'), where('studentId', '==', student.id)));
-      await Promise.all(logsSnap.docs.map(d => deleteDoc(d.ref)));
+      try {
+        const logsSnap = await withTimeout(
+          getDocs(query(collection(db, 'emailLogs'), where('studentId', '==', student.id))),
+          8000,
+          'Fetching student email logs timed out.'
+        );
+        await Promise.all(logsSnap.docs.map(d => deleteDoc(d.ref).catch(() => {})));
+      } catch (logErr) {
+        console.warn('Email log cleanup notice on student delete:', logErr);
+      }
     }
   }
 
@@ -677,23 +706,23 @@ export async function deleteStudentsBulkByAdmin(
 
   if (students.length === 1) {
     const s = students[0];
-    await logAuditEvent(
+    void logAuditEvent(
       adminUid,
       adminEmail,
       'admin',
       'STUDENT_DELETED_BY_ADMIN',
       `Deleted student ${s.fullName} (${s.email}, CA: ${s.caId})${deleteCertificate && s.certificateId ? ` along with certificate ${s.certificateId}` : ''}`,
       s.id
-    );
+    ).catch(() => {});
   } else {
-    await logAuditEvent(
+    void logAuditEvent(
       adminUid,
       adminEmail,
       'admin',
       'STUDENTS_BULK_DELETED_BY_ADMIN',
       `Bulk deleted ${students.length} student records${deleteCertificate ? ' along with associated certificates & email logs' : ''}`,
       deletedStudentIds[0]
-    );
+    ).catch(() => {});
   }
 }
 
@@ -1095,10 +1124,11 @@ export async function updateCertificateDetails(
         readymadeFileDataUrl: undefined
       };
 
-  await setDoc(doc(db, 'certificates', cleanId), stripUndefined(firestorePayload), { merge: true });
-  if (ACTIVE_FIRESTORE_DB_ID !== '(default)') {
-    await setDoc(doc(defaultDb, 'certificates', cleanId), stripUndefined(firestorePayload), { merge: true }).catch(() => {});
-  }
+  await withTimeout(
+    setDoc(doc(db, 'certificates', cleanId), stripUndefined(firestorePayload), { merge: true }),
+    15000,
+    'Saving certificate changes timed out. Please check your connection and try again.'
+  );
 
   // Sync linked student record if present (non-synthetic studentId)
   let linkedStudentEmail = (options?.recipientEmail || '').trim();
@@ -1106,7 +1136,11 @@ export async function updateCertificateDetails(
   if (existingCert.studentId && !existingCert.studentId.startsWith('rm_')) {
     try {
       const stuRef = doc(db, 'students', existingCert.studentId);
-      const stuSnap = await getDoc(stuRef);
+      const stuSnap = await withTimeout(
+        getDoc(stuRef),
+        8000,
+        'Fetching linked student record timed out.'
+      );
       if (stuSnap.exists()) {
         const stuData = stuSnap.data() as Student;
         if (!linkedStudentEmail) {
@@ -1124,7 +1158,11 @@ export async function updateCertificateDetails(
           ...(cleanedCustomFields ? { customFields: cleanedCustomFields } : {}),
           updatedAt: now
         };
-        await updateDoc(stuRef, stripUndefined(stuUpdates));
+        await withTimeout(
+          updateDoc(stuRef, stripUndefined(stuUpdates)),
+          10000,
+          'Updating linked student record timed out.'
+        );
         linkedStudentRecord = { ...stuData, ...stuUpdates, id: stuSnap.id };
 
         const cachedStudents = loadCache<Student[]>(KEY_STUDENTS, []);
@@ -1159,14 +1197,14 @@ export async function updateCertificateDetails(
     emailResult = await dispatchCertificateEmail(nextCertificate, recipientStudent);
   }
 
-  await logAuditEvent(
+  void logAuditEvent(
     actorUid,
     actorEmail,
     actorRole,
     'CERTIFICATE_UPDATED',
     `Updated certificate ${cleanId} information for ${nextCertificate.studentName} (${nextCertificate.initiativeName})`,
     cleanId
-  );
+  ).catch(() => {});
 
   return {
     certificate: nextCertificate,
@@ -1798,30 +1836,27 @@ export async function deleteCampusAmbassador(
     saveCache(KEY_EMAIL_LOGS, loadCache<EmailLog[]>(KEY_EMAIL_LOGS, []).filter(l => l.caUid !== ca.uid));
   }
 
-  await deleteDoc(doc(db, 'campusAmbassadors', ca.uid));
+  await withTimeout(
+    deleteDoc(doc(db, 'campusAmbassadors', ca.uid)),
+    12000,
+    'Deleting CA account timed out. Please check your connection and try again.'
+  );
   await Promise.all(
     dirKeys.map(k => deleteDoc(doc(db, 'caDirectory', k)).catch(() => {}))
   );
-
-  if (ACTIVE_FIRESTORE_DB_ID !== '(default)') {
-    await deleteDoc(doc(defaultDb, 'campusAmbassadors', ca.uid)).catch(() => {});
-    await Promise.all(
-      dirKeys.map(k => deleteDoc(doc(defaultDb, 'caDirectory', k)).catch(() => {}))
-    );
-  }
 
   markCaUidDeleted(ca.uid);
   const cached = loadCache<CampusAmbassador[]>(KEY_CAS, []);
   saveCache(KEY_CAS, cached.filter(c => c.uid !== ca.uid));
 
-  await logAuditEvent(
+  void logAuditEvent(
     adminUid,
     adminEmail,
     'admin',
     'CA_ACCOUNT_DELETED',
     `Deleted Campus Ambassador account ${ca.name} (${ca.caId}, ${ca.email})${deleteAssociatedRecords ? ' along with associated students, certificates, and email logs' : ''}`,
     ca.uid
-  );
+  ).catch(() => {});
 }
  
 /**

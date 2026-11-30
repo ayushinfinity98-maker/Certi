@@ -48,6 +48,11 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
   const [saveError, setSaveError] = useState<string | null>(null);
   const [testStatus, setTestStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [previewTheme, setPreviewTheme] = useState<'light' | 'dark'>(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light'
+  );
   const isDirtyRef = useRef(false);
 
   const applyTemplateToForm = (tpl: EmailTemplate) => {
@@ -336,7 +341,7 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
           ) : (
             /* Live Simulated Email Client Preview */
             <div className="bg-white rounded-2xl border border-gray-200 shadow-md overflow-hidden">
-              <div className="bg-gray-100 p-4 border-b border-gray-200 flex items-center justify-between">
+              <div className="bg-gray-100 p-4 border-b border-gray-200 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
                   <div className="w-3 h-3 rounded-full bg-red-400" />
                   <div className="w-3 h-3 rounded-full bg-yellow-400" />
@@ -345,19 +350,49 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                     Student Email Inbox Preview
                   </span>
                 </div>
-                <span className="text-[11px] text-blue-600 font-semibold">
-                  Google Workspace Client
-                </span>
+                <div className="flex items-center space-x-2">
+                  <div className="inline-flex rounded-lg bg-white border border-gray-300 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTheme('light')}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                        previewTheme === 'light'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-gray-600 hover:bg-gray-100'
+                      }`}
+                    >
+                      Light Theme
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTheme('dark')}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                        previewTheme === 'dark'
+                          ? 'bg-[#131417] text-white'
+                          : 'text-gray-600 hover:bg-gray-100'
+                      }`}
+                    >
+                      Dark Theme
+                    </button>
+                  </div>
+                  <span className="text-[11px] text-blue-600 font-semibold">
+                    Auto-Matches Device Theme
+                  </span>
+                </div>
               </div>
 
-              <div className="p-4 sm:p-6 bg-slate-100 space-y-4">
-                <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-1 text-xs text-gray-500">
-                  <h3 className="text-base font-bold text-gray-900">
+              <div className={`p-4 sm:p-6 space-y-4 transition-colors ${previewTheme === 'dark' ? 'bg-[#0d0e11]' : 'bg-[#f1f3f4]'}`}>
+                <div className={`rounded-xl border p-4 space-y-1 text-xs ${
+                  previewTheme === 'dark'
+                    ? 'bg-[#18191d] border-[#282a30] text-[#9aa0a6]'
+                    : 'bg-white border-gray-200 text-gray-500'
+                }`}>
+                  <h3 className={`text-base font-bold ${previewTheme === 'dark' ? 'text-[#e8eaed]' : 'text-gray-900'}`}>
                     {previewSubject}
                   </h3>
                   <div className="flex items-center justify-between pt-1">
                     <div>
-                      <span className="font-semibold text-gray-800">{senderName}</span> &lt;{senderEmail}&gt;
+                      <span className={`font-semibold ${previewTheme === 'dark' ? 'text-[#e8eaed]' : 'text-gray-800'}`}>{senderName}</span> &lt;{senderEmail}&gt;
                     </div>
                     <div>Today, 10:45 AM</div>
                   </div>
@@ -367,7 +402,11 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                 </div>
 
                 {/* Decorated Google + Gemini Ambassador Email Card Preview */}
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className={`rounded-2xl border shadow-sm overflow-hidden ${
+                  previewTheme === 'dark'
+                    ? 'bg-[#131417] border-[#282a30]'
+                    : 'bg-white border-[#dadce0]'
+                }`}>
                   {/* Top 4-Color Google Bar */}
                   <div className="grid grid-cols-4 h-1.5 w-full">
                     <div className="bg-[#4285F4]" />
@@ -376,8 +415,12 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                     <div className="bg-[#34A853]" />
                   </div>
 
-                  {/* Dark Header */}
-                  <div className="bg-[#131417] px-6 py-5 space-y-3.5">
+                  {/* Adaptive Header */}
+                  <div className={`px-6 py-5 space-y-3.5 border-b ${
+                    previewTheme === 'dark'
+                      ? 'bg-[#131417] border-[#282a30]'
+                      : 'bg-[#f8f9fa] border-[#e8eaed]'
+                  }`}>
                     <div className="flex items-center justify-between gap-3">
                       <div className="text-2xl font-bold tracking-tight leading-none select-none">
                         <span className="text-[#4285F4]">G</span>
@@ -387,53 +430,73 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                         <span className="text-[#34A853]">l</span>
                         <span className="text-[#EA4335]">e</span>
                       </div>
-                      <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#1c1d22] border border-[#444746] text-xs font-semibold text-[#e8eaed]">
-                        <span className="text-[#a8c7fa]">&#10022;</span>
+                      <span className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full border text-xs font-semibold ${
+                        previewTheme === 'dark'
+                          ? 'bg-[#1c1d22] border-[#444746] text-[#e8eaed]'
+                          : 'bg-white border-[#dadce0] text-[#3c4043]'
+                      }`}>
+                        <span className={previewTheme === 'dark' ? 'text-[#a8c7fa]' : 'text-[#1a73e8]'}>&#10022;</span>
                         <span>Gemini Ambassador</span>
                       </span>
                     </div>
 
-                    <div className="border-t border-[#282a30] pt-3">
-                      <div className="text-xs font-bold tracking-wider uppercase text-[#669df6]">
+                    <div className={`border-t pt-3 ${previewTheme === 'dark' ? 'border-[#282a30]' : 'border-[#e8eaed]'}`}>
+                      <div className={`text-xs font-bold tracking-wider uppercase ${previewTheme === 'dark' ? 'text-[#669df6]' : 'text-[#1a73e8]'}`}>
                         GOOGLE STUDENT AMBASSADOR PROGRAM 2026
                       </div>
-                      <div className="text-[11px] text-[#c4c7c5] mt-1">
+                      <div className={`text-[11px] mt-1 ${previewTheme === 'dark' ? 'text-[#c4c7c5]' : 'text-[#5f6368]'}`}>
                         Alex Rivera &bull; Google Cloud &amp; AI Innovation Summit 2026
                       </div>
                     </div>
                   </div>
 
                   {/* Email Body */}
-                  <div className="p-6 space-y-5">
-                    <div className="text-xs sm:text-sm text-gray-800 whitespace-pre-line leading-relaxed font-sans">
+                  <div className={`p-6 space-y-5 ${previewTheme === 'dark' ? 'bg-[#18191d]' : 'bg-white'}`}>
+                    <div className={`text-xs sm:text-sm whitespace-pre-line leading-relaxed font-sans ${
+                      previewTheme === 'dark' ? 'text-[#e8eaed]' : 'text-[#202124]'
+                    }`}>
                       {previewBody}
                     </div>
 
-                    <div className="p-4 bg-slate-50 border border-slate-200 border-l-4 border-l-[#4285F4] rounded-xl space-y-2 text-xs">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                    <div className={`p-4 border border-l-4 rounded-xl space-y-2 text-xs ${
+                      previewTheme === 'dark'
+                        ? 'bg-[#1e2026] border-[#333742] border-l-[#669df6] text-[#e8eaed]'
+                        : 'bg-[#f8fafc] border-[#dadce0] border-l-[#4285F4] text-[#202124]'
+                    }`}>
+                      <div className={`text-[11px] font-bold uppercase tracking-wider ${
+                        previewTheme === 'dark' ? 'text-[#8ab4f8]' : 'text-[#1a73e8]'
+                      }`}>
                         Online Verification &amp; LinkedIn Credentials
                       </div>
                       <div>
                         <strong>Certificate ID:</strong>{' '}
-                        <span className="font-mono bg-white border border-slate-300 px-2 py-0.5 rounded font-bold text-blue-700">
+                        <span className={`font-mono border px-2 py-0.5 rounded font-bold ${
+                          previewTheme === 'dark'
+                            ? 'bg-[#131417] border-[#3c4043] text-[#8ab4f8]'
+                            : 'bg-white border-slate-300 text-[#1a73e8]'
+                        }`}>
                           GSAP-2026-CA001-A9F82
                         </span>
                       </div>
                       <div>
-                        <span className="inline-block bg-blue-600 text-white font-bold px-3.5 py-2 rounded-lg text-[11px]">
+                        <span className="inline-block bg-[#1a73e8] text-white font-bold px-3.5 py-2 rounded-lg text-[11px]">
                           Open Certificate Verification Page &rarr;
                         </span>
                       </div>
                     </div>
 
                     {/* Simulated Attachment Box */}
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between max-w-sm">
+                    <div className={`p-3 border rounded-xl flex items-center justify-between max-w-sm ${
+                      previewTheme === 'dark'
+                        ? 'bg-[#1e2026] border-[#333742]'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}>
                       <div className="flex items-center space-x-2">
                         <div className="w-8 h-8 bg-red-100 text-red-600 rounded flex items-center justify-center font-bold text-xs">
                           PDF
                         </div>
                         <div>
-                          <p className="text-xs font-semibold text-gray-900">
+                          <p className={`text-xs font-semibold ${previewTheme === 'dark' ? 'text-[#e8eaed]' : 'text-gray-900'}`}>
                             Google_Certificate_Alex_Rivera_GSAP-2026.pdf
                           </p>
                           <p className="text-[10px] text-gray-400">
@@ -443,7 +506,9 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                       </div>
                     </div>
 
-                    <div className="border-t border-gray-100 pt-3 text-[11px] text-gray-400">
+                    <div className={`border-t pt-3 text-[11px] ${
+                      previewTheme === 'dark' ? 'border-[#282a30] text-[#9aa0a6]' : 'border-gray-100 text-[#5f6368]'
+                    }`}>
                       {footer}
                     </div>
                   </div>

@@ -207,39 +207,79 @@ export function buildBrandedEmailHtml(params: {
   const verificationCardHtml =
     safeId && safeUrl
       ? `
-      <div style="margin-top: 24px; padding: 18px 20px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #4285F4; border-radius: 12px;">
-        <div style="font-size: 11px; font-weight: 700; color: #1a73e8; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 10px;">
+      <div class="email-verify-box" style="margin-top: 24px; padding: 18px 20px; background-color: #f8fafc; border: 1px solid #dadce0; border-left: 4px solid #4285F4; border-radius: 12px;">
+        <div class="email-verify-heading" style="font-size: 11px; font-weight: 700; color: #1a73e8; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 10px;">
           Online Verification &amp; LinkedIn Credentials
         </div>
         ${
           safeFileLabel
-            ? `<div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;"><strong>Attachment:</strong> ${safeFileLabel} attached to this email</div>`
+            ? `<div class="email-text" style="font-size: 13px; color: #202124; margin-bottom: 6px;"><strong>Attachment:</strong> ${safeFileLabel} attached to this email</div>`
             : ''
         }
-        <div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;">
+        <div class="email-text" style="font-size: 13px; color: #202124; margin-bottom: 6px;">
           <strong>Certificate ID:</strong>
-          <span style="font-family: 'Courier New', Courier, monospace; background-color: #ffffff; border: 1px solid #cbd5e1; padding: 2px 8px; border-radius: 6px; font-weight: 700; color: #1a73e8;">${safeId}</span>
+          <span class="email-id-badge" style="font-family: 'Courier New', Courier, monospace; background-color: #ffffff; border: 1px solid #cbd5e1; padding: 2px 8px; border-radius: 6px; font-weight: 700; color: #1a73e8;">${safeId}</span>
         </div>
-        <div style="font-size: 13px; color: #1e293b; margin-bottom: 14px; word-break: break-all;">
+        <div class="email-text" style="font-size: 13px; color: #202124; margin-bottom: 14px; word-break: break-all;">
           <strong>Verification Link:</strong>
-          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #1a73e8; text-decoration: underline;">${safeUrl}</a>
+          <a class="email-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #1a73e8; text-decoration: underline;">${safeUrl}</a>
         </div>
         <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1a73e8; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 11px 20px; border-radius: 10px;">
           Open Certificate Verification Page &rarr;
         </a>
-        <div style="font-size: 11px; color: #64748b; margin-top: 10px; line-height: 1.5;">
+        <div class="email-muted" style="font-size: 11px; color: #5f6368; margin-top: 10px; line-height: 1.5;">
           Open the link above anytime to view your certificate, copy your <strong>Certificate ID</strong> and <strong>Verification Link</strong>, see your live <strong>Verified On</strong> date, and add this credential directly to LinkedIn.
         </div>
       </div>`
       : '';
 
   return `<!DOCTYPE html>
-<html>
-<body style="margin: 0; padding: 0; background-color: #eef2f7; font-family: Arial, Helvetica, sans-serif; color: #202124;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #eef2f7; padding: 24px 12px;">
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      supported-color-schemes: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      .email-bg { background-color: #0d0e11 !important; }
+      .email-card { background-color: #131417 !important; border-color: #282a30 !important; }
+      .email-header { background-color: #131417 !important; border-bottom-color: #282a30 !important; }
+      .email-divider { border-top-color: #282a30 !important; }
+      .email-pill { background-color: #1c1d22 !important; border-color: #444746 !important; color: #e8eaed !important; }
+      .email-sparkle { color: #a8c7fa !important; }
+      .email-program-title { color: #669df6 !important; }
+      .email-subtitle { color: #c4c7c5 !important; }
+      .email-body { background-color: #18191d !important; color: #e8eaed !important; }
+      .email-text { color: #e8eaed !important; }
+      .email-muted { color: #9aa0a6 !important; }
+      .email-verify-box { background-color: #1e2026 !important; border-color: #333742 !important; border-left-color: #669df6 !important; }
+      .email-verify-heading { color: #8ab4f8 !important; }
+      .email-id-badge { background-color: #131417 !important; border-color: #3c4043 !important; color: #8ab4f8 !important; }
+      .email-link { color: #8ab4f8 !important; }
+    }
+    [data-ogsc] .email-bg { background-color: #0d0e11 !important; }
+    [data-ogsc] .email-card { background-color: #131417 !important; border-color: #282a30 !important; }
+    [data-ogsc] .email-header { background-color: #131417 !important; }
+    [data-ogsc] .email-pill { background-color: #1c1d22 !important; border-color: #444746 !important; color: #e8eaed !important; }
+    [data-ogsc] .email-program-title { color: #669df6 !important; }
+    [data-ogsc] .email-subtitle { color: #c4c7c5 !important; }
+    [data-ogsc] .email-body { background-color: #18191d !important; color: #e8eaed !important; }
+    [data-ogsc] .email-text { color: #e8eaed !important; }
+    [data-ogsc] .email-muted { color: #9aa0a6 !important; }
+    [data-ogsc] .email-verify-box { background-color: #1e2026 !important; border-color: #333742 !important; }
+    [data-ogsc] .email-id-badge { background-color: #131417 !important; border-color: #3c4043 !important; color: #8ab4f8 !important; }
+    [data-ogsc] .email-link { color: #8ab4f8 !important; }
+  </style>
+</head>
+<body class="email-bg" style="margin: 0; padding: 0; background-color: #f1f3f4; font-family: Arial, Helvetica, sans-serif; color: #202124;">
+  <table class="email-bg" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f1f3f4; padding: 24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 640px; background-color: #ffffff; border: 1px solid #dadce0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);">
+        <table class="email-card" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 640px; background-color: #ffffff; border: 1px solid #dadce0; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 12px rgba(60, 64, 67, 0.08);">
           <!-- Top 4-Color Google Accent Bar -->
           <tr>
             <td>
@@ -254,30 +294,30 @@ export function buildBrandedEmailHtml(params: {
             </td>
           </tr>
 
-          <!-- Dark Google + Gemini Ambassador Branded Header -->
+          <!-- Theme-Adaptive Google + Gemini Ambassador Header -->
           <tr>
-            <td style="background-color: #131417; padding: 22px 26px 20px 26px;">
+            <td class="email-header" style="background-color: #f8f9fa; padding: 22px 26px 20px 26px; border-bottom: 1px solid #e8eaed;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
                   <td align="left" valign="middle" style="font-family: Arial, Helvetica, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.5px; line-height: 1;">
                     <span style="color: #4285F4;">G</span><span style="color: #EA4335;">o</span><span style="color: #FBBC05;">o</span><span style="color: #4285F4;">g</span><span style="color: #34A853;">l</span><span style="color: #EA4335;">e</span>
                   </td>
                   <td align="right" valign="middle">
-                    <span style="display: inline-block; background-color: #1c1d22; border: 1px solid #444746; border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; color: #e8eaed; white-space: nowrap;">
-                      <span style="color: #a8c7fa; font-size: 13px;">&#10022;</span>&nbsp;Gemini Ambassador
+                    <span class="email-pill" style="display: inline-block; background-color: #ffffff; border: 1px solid #dadce0; border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; color: #3c4043; white-space: nowrap;">
+                      <span class="email-sparkle" style="color: #1a73e8; font-size: 13px;">&#10022;</span>&nbsp;Gemini Ambassador
                     </span>
                   </td>
                 </tr>
               </table>
 
-              <div style="border-top: 1px solid #282a30; margin: 16px 0 14px 0; font-size: 0; line-height: 0;">&nbsp;</div>
+              <div class="email-divider" style="border-top: 1px solid #e8eaed; margin: 16px 0 14px 0; font-size: 0; line-height: 0;">&nbsp;</div>
 
-              <div style="font-size: 13px; font-weight: 700; color: #669df6; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.4;">
+              <div class="email-program-title" style="font-size: 13px; font-weight: 700; color: #1a73e8; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.4;">
                 GOOGLE STUDENT AMBASSADOR PROGRAM 2026
               </div>
               ${
                 safeStudent || safeEvent || safeSubtitle
-                  ? `<div style="font-size: 12px; color: #c4c7c5; margin-top: 6px; line-height: 1.4;">${
+                  ? `<div class="email-subtitle" style="font-size: 12px; color: #5f6368; margin-top: 6px; line-height: 1.4;">${
                       safeStudent && safeEvent
                         ? `${safeStudent} &bull; ${safeEvent}`
                         : safeSubtitle || safeStudent || safeEvent
@@ -287,15 +327,15 @@ export function buildBrandedEmailHtml(params: {
             </td>
           </tr>
 
-          <!-- Main White Content Area -->
+          <!-- Main Content Area -->
           <tr>
-            <td style="padding: 26px; background-color: #ffffff;">
-              <div style="font-size: 14px; line-height: 1.7; color: #202124; white-space: pre-wrap;">${linkifyHtmlBody(params.bodyText)}</div>
+            <td class="email-body" style="padding: 26px; background-color: #ffffff; color: #202124;">
+              <div class="email-text" style="font-size: 14px; line-height: 1.7; color: #202124; white-space: pre-wrap;">${linkifyHtmlBody(params.bodyText)}</div>
 
               ${verificationCardHtml}
 
-              <div style="border-top: 1px solid #e2e8f0; margin: 24px 0 14px 0; font-size: 0; line-height: 0;">&nbsp;</div>
-              <div style="font-size: 12px; color: #5f6368; line-height: 1.55;">${escapeEmailHtml(params.footerText)}</div>
+              <div class="email-divider" style="border-top: 1px solid #e8eaed; margin: 24px 0 14px 0; font-size: 0; line-height: 0;">&nbsp;</div>
+              <div class="email-muted" style="font-size: 12px; color: #5f6368; line-height: 1.55;">${escapeEmailHtml(params.footerText)}</div>
             </td>
           </tr>
 

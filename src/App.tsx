@@ -9,6 +9,7 @@ import { PublicStudentFormPage } from './components/PublicStudentFormPage';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { TermsOfServicePage } from './components/TermsOfServicePage';
 import { BrandLogo } from './components/BrandLogo';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { ShieldAlert, LogOut } from 'lucide-react';
 
 type PublicView = 'app' | 'verify' | 'form' | 'privacy' | 'terms';
@@ -232,6 +233,7 @@ export default function App() {
   return (
     <AuthProvider>
       <AppContent />
+      <OfflineIndicator />
     </AuthProvider>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth, BOOTSTRAP_ADMIN_EMAIL } from '../context/AuthContext';
 import { Mail, Lock, ArrowRight, AlertCircle, Search, Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 import { isInAppBrowser, isInsideIframe, isMobileBrowser } from '../services/googleWorkspaceAuth';
 
 interface LoginPageProps {
@@ -86,17 +87,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </span>
         </div>
 
-        <button
-          onClick={onGoToVerify}
-          className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition shadow-2xs"
-        >
-          <Search className="w-3.5 h-3.5 mr-1 text-blue-600" />
-          Verify Certificate
-        </button>
+        <div className="flex items-center space-x-2">
+          <PWAInstallButton variant="compact" />
+          <button
+            onClick={onGoToVerify}
+            className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition shadow-2xs"
+          >
+            <Search className="w-3.5 h-3.5 mr-1 text-blue-600" />
+            Verify Certificate
+          </button>
+        </div>
       </div>
 
       {/* Main Login Card */}
-      <div className="max-w-md w-full mx-auto my-auto py-8">
+      <div className="max-w-md w-full mx-auto my-auto py-8 space-y-4">
+        <PWAInstallButton variant="banner" />
         <div className="bg-white rounded-3xl border border-gray-200/90 shadow-xl p-8 space-y-6 relative overflow-hidden">
           
           {/* Quad color top accent bar */}

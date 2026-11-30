@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, Shield, Search, Award, Crown } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   onGoToVerify: () => void;
@@ -42,7 +43,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onGoToVerify }) => {
         </div>
 
         {/* Right actions */}
-        <div className="flex items-center space-x-3 sm:space-x-4">
+        <div className="flex items-center space-x-2 sm:space-x-3">
+          <PWAInstallButton variant="compact" />
+
           <button
             onClick={onGoToVerify}
             className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition"

@@ -21,6 +21,7 @@ import { ACTIVE_FIRESTORE_DB_ID, auth, db, defaultDb, getSecondaryAuth } from '.
 import { Student, Certificate, CampusAmbassador, EmailLog, AuditLog } from '../types';
 import { handleFirestoreError, OperationType } from '../firebase/errors';
 import { dispatchCertificateEmail } from './emailService';
+import { DEFAULT_ISSUING_ORGANIZATION_URL, parseIssuingOrganization } from '../utils/linkedinOrg';
 import { generateScriptSignatureDataUrl } from '../utils/signatureUtils';
  
 // Storage cache keys for absolute persistence ("sara data save rhe")
@@ -790,6 +791,7 @@ export async function issueCertificateForStudent(
     caId: ca.caId,
     signatureUrl: ca.signatureUrl || '',
     programName: 'Google Student Ambassador Program 2026',
+    issuingOrganization: DEFAULT_ISSUING_ORGANIZATION_URL,
     status: 'valid',
     verificationUrl,
     customFields: student.customFields,
@@ -848,6 +850,7 @@ export interface IssueReadymadeCertificateInput {
   caName: string;
   caId: string;
   programName?: string;
+  issuingOrganization?: string;
   fileType: 'pdf' | 'image';
   fileMime: string;
   fileName: string;
@@ -879,6 +882,8 @@ export async function issueReadymadeCertificate(
   const verificationUrl = `${origin}/verify/${certificateId}`;
   const now = new Date().toISOString();
   const studentId = input.studentId || `rm_${Date.now()}_${randomCode.toLowerCase()}`;
+  const rawIssuingOrg = (input.issuingOrganization || input.programName || DEFAULT_ISSUING_ORGANIZATION_URL).trim();
+  const parsedOrg = parseIssuingOrganization(rawIssuingOrg);
 
   // Full certificate object for immediate preview, local cache, and direct email attachment
   const fullCertificate: Certificate = {
@@ -893,7 +898,8 @@ export async function issueReadymadeCertificate(
     caName: input.caName.trim(),
     caId: input.caId,
     signatureUrl: '',
-    programName: (input.programName || 'Google Student Ambassador Program 2026').trim(),
+    programName: (input.programName || parsedOrg.displayName || 'Google Gemini').trim(),
+    issuingOrganization: rawIssuingOrg,
     status: 'valid',
     verificationUrl,
     isReadymade: true,
@@ -973,6 +979,198 @@ export async function issueReadymadeCertificate(
     certificate: fullCertificate,
     emailResult,
     storedInCloudFile: canPersistFileInFirestore
+  };
+}
+
+export interface UpdateCertificateDetailsInput {
+  studentName: string;
+  initiativeName: string;
+  college: string;
+  semester: string;
+  participationDate: string;
+  caName: string;
+  programName: string;
+  issuingOrganization?: string;
+  status: 'valid' | 'revoked';
+  customFields?: Record<string, string>;
+  readymadeFileType?: 'pdf' | 'image';
+  readymadeFileMime?: string;
+  readymadeFileName?: string;
+  readymadeFileDataUrl?: string;
+}
+
+export async function updateCertificateDetails(
+  certificateId: string,
+  updates: UpdateCertificateDetailsInput,
+  actorUid: string,
+  actorEmail: string,
+  actorRole: 'admin' | 'ca',
+  options?: {
+    resendEmail?: boolean;
+    recipientEmail?: string;
+  }
+): Promise<{
+  certificate: Certificate;
+  emailResult?: { success: boolean; queued?: boolean; error?: string };
+}> {
+  const cleanId = certificateId.trim();
+  if (!cleanId) {
+    throw new Error('Missing Certificate ID.');
+  }
+
+  let existingCert: Certificate | null = null;
+  try {
+    const snap = await getDoc(doc(db, 'certificates', cleanId));
+    if (snap.exists()) {
+      existingCert = snap.data() as Certificate;
+    }
+  } catch (err) {
+    console.warn('Could not fetch certificate from primary DB before update:', err);
+  }
+
+  if (!existingCert) {
+    const cached = loadCache<Certificate[]>(KEY_CERTS, []);
+    existingCert = cached.find(c => c.certificateId === cleanId) || null;
+  }
+
+  if (!existingCert) {
+    throw new Error(`Certificate ${cleanId} not found.`);
+  }
+
+  const now = new Date().toISOString();
+  const origin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://google-student-ambassador-2026.web.app';
+
+  const cleanedCustomFields = updates.customFields
+    ? Object.fromEntries(
+        Object.entries(updates.customFields)
+          .map(([k, v]) => [k.trim(), String(v ?? '').trim()])
+          .filter(([k]) => k.length > 0)
+      )
+    : existingCert.customFields;
+
+  const nextCertificate: Certificate = {
+    ...existingCert,
+    studentName: updates.studentName.trim(),
+    initiativeName: updates.initiativeName.trim(),
+    college: updates.college.trim() || 'Independent / Campus',
+    semester: updates.semester.trim() || 'N/A',
+    participationDate: updates.participationDate.trim(),
+    caName: updates.caName.trim(),
+    programName: updates.programName.trim() || 'Google Student Ambassador Program 2026',
+    issuingOrganization:
+      updates.issuingOrganization !== undefined
+        ? updates.issuingOrganization.trim() || DEFAULT_ISSUING_ORGANIZATION_URL
+        : existingCert.issuingOrganization || DEFAULT_ISSUING_ORGANIZATION_URL,
+    status: updates.status,
+    verificationUrl: existingCert.verificationUrl || `${origin}/verify/${cleanId}`,
+    customFields: cleanedCustomFields,
+    ...(updates.readymadeFileDataUrl
+      ? {
+          isReadymade: true,
+          readymadeFileType: updates.readymadeFileType || existingCert.readymadeFileType || 'pdf',
+          readymadeFileMime: updates.readymadeFileMime || existingCert.readymadeFileMime || 'application/pdf',
+          readymadeFileName: updates.readymadeFileName || existingCert.readymadeFileName || `Certificate_${cleanId}`,
+          readymadeFileDataUrl: updates.readymadeFileDataUrl
+        }
+      : {})
+  };
+
+  // Update local cache immediately
+  const cachedCerts = loadCache<Certificate[]>(KEY_CERTS, []);
+  saveCache(
+    KEY_CERTS,
+    [nextCertificate, ...cachedCerts.filter(c => c.certificateId !== cleanId)]
+  );
+
+  // Keep cloud payload safely under Firestore 1 MiB limit
+  const canPersistFileInFirestore =
+    !nextCertificate.readymadeFileDataUrl || nextCertificate.readymadeFileDataUrl.length <= 920_000;
+  const firestorePayload: Certificate = canPersistFileInFirestore
+    ? nextCertificate
+    : {
+        ...nextCertificate,
+        readymadeFileDataUrl: undefined
+      };
+
+  await setDoc(doc(db, 'certificates', cleanId), stripUndefined(firestorePayload), { merge: true });
+  if (ACTIVE_FIRESTORE_DB_ID !== '(default)') {
+    await setDoc(doc(defaultDb, 'certificates', cleanId), stripUndefined(firestorePayload), { merge: true }).catch(() => {});
+  }
+
+  // Sync linked student record if present (non-synthetic studentId)
+  let linkedStudentEmail = (options?.recipientEmail || '').trim();
+  let linkedStudentRecord: Student | null = null;
+  if (existingCert.studentId && !existingCert.studentId.startsWith('rm_')) {
+    try {
+      const stuRef = doc(db, 'students', existingCert.studentId);
+      const stuSnap = await getDoc(stuRef);
+      if (stuSnap.exists()) {
+        const stuData = stuSnap.data() as Student;
+        if (!linkedStudentEmail) {
+          linkedStudentEmail = stuData.email;
+        }
+        const nextStuStatus: Student['certificateStatus'] =
+          nextCertificate.status === 'revoked' ? 'revoked' : 'issued';
+        const stuUpdates = {
+          fullName: nextCertificate.studentName,
+          initiativeName: nextCertificate.initiativeName,
+          college: nextCertificate.college,
+          semester: nextCertificate.semester,
+          participationDate: nextCertificate.participationDate,
+          certificateStatus: nextStuStatus,
+          ...(cleanedCustomFields ? { customFields: cleanedCustomFields } : {}),
+          updatedAt: now
+        };
+        await updateDoc(stuRef, stripUndefined(stuUpdates));
+        linkedStudentRecord = { ...stuData, ...stuUpdates, id: stuSnap.id };
+
+        const cachedStudents = loadCache<Student[]>(KEY_STUDENTS, []);
+        saveCache(
+          KEY_STUDENTS,
+          cachedStudents.map(s => (s.id === stuSnap.id ? { ...s, ...stuUpdates } : s))
+        );
+      }
+    } catch (err) {
+      console.warn('Could not sync linked student record on certificate edit:', err);
+    }
+  }
+
+  let emailResult: { success: boolean; queued?: boolean; error?: string } | undefined;
+  if (options?.resendEmail && linkedStudentEmail) {
+    const recipientStudent: Student = linkedStudentRecord || {
+      id: existingCert.studentId || `rm_${cleanId}`,
+      caUid: nextCertificate.caUid,
+      caId: nextCertificate.caId,
+      fullName: nextCertificate.studentName,
+      email: linkedStudentEmail,
+      college: nextCertificate.college,
+      semester: nextCertificate.semester,
+      initiativeName: nextCertificate.initiativeName,
+      participationDate: nextCertificate.participationDate,
+      certificateStatus: nextCertificate.status === 'revoked' ? 'revoked' : 'issued',
+      certificateId: cleanId,
+      customFields: nextCertificate.customFields,
+      createdAt: existingCert.issuedAt || now,
+      updatedAt: now
+    };
+    emailResult = await dispatchCertificateEmail(nextCertificate, recipientStudent);
+  }
+
+  await logAuditEvent(
+    actorUid,
+    actorEmail,
+    actorRole,
+    'CERTIFICATE_UPDATED',
+    `Updated certificate ${cleanId} information for ${nextCertificate.studentName} (${nextCertificate.initiativeName})`,
+    cleanId
+  );
+
+  return {
+    certificate: nextCertificate,
+    emailResult
   };
 }
  

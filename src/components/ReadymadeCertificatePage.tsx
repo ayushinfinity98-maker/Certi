@@ -17,9 +17,12 @@ import {
   Trash2,
   Download,
   Linkedin,
-  UserCheck
+  UserCheck,
+  Edit,
+  Search
 } from 'lucide-react';
 import { Certificate, Student } from '../types';
+import { EditCertificateModal } from './EditCertificateModal';
 import {
   issueReadymadeCertificate,
   subscribeToCertificates,
@@ -28,6 +31,7 @@ import {
 import { downloadCertificatePdf } from '../utils/certificatePdf';
 import { useAuth } from '../context/AuthContext';
 import { MAIN_ADMIN_EMAIL } from '../services/googleWorkspaceAuth';
+import { DEFAULT_ISSUING_ORGANIZATION_URL, parseIssuingOrganization } from '../utils/linkedinOrg';
 
 interface ReadymadeCertificatePageProps {
   actorUid: string;
@@ -119,7 +123,7 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
   const [participationDate, setParticipationDate] = useState(
     new Date().toISOString().split('T')[0]
   );
-  const [programName, setProgramName] = useState('Google Student Ambassador Program 2026');
+  const [issuingOrganization, setIssuingOrganization] = useState(DEFAULT_ISSUING_ORGANIZATION_URL);
   const [issuerName, setIssuerName] = useState(caName || actorName || 'Program Administrator');
   const [certificateId, setCertificateId] = useState(() => generateCertCode(caId));
   const [sendEmailNow, setSendEmailNow] = useState(true);
@@ -141,7 +145,10 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
   } | null>(null);
 
   const [readymadeHistory, setReadymadeHistory] = useState<Certificate[]>([]);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState<'all' | 'pdf' | 'image'>('all');
   const [previewCert, setPreviewCert] = useState<Certificate | null>(null);
+  const [editingCert, setEditingCert] = useState<Certificate | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -313,7 +320,8 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
         caUid,
         caName: issuerName.trim() || caName || actorName,
         caId,
-        programName: programName.trim() || 'Google Student Ambassador Program 2026',
+        programName: parseIssuingOrganization(issuingOrganization).displayName || 'Google Gemini',
+        issuingOrganization: issuingOrganization.trim() || DEFAULT_ISSUING_ORGANIZATION_URL,
         fileType: uploadedFile.fileType,
         fileMime: uploadedFile.fileMime,
         fileName: uploadedFile.fileName,
@@ -560,15 +568,18 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
 
             <div>
               <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                Issuing Organization (LinkedIn Org)
+                Issuing Organization (Name or LinkedIn URL)
               </label>
               <input
                 type="text"
-                value={programName}
-                onChange={(e) => setProgramName(e.target.value)}
-                placeholder="Google Student Ambassador Program 2026"
+                value={issuingOrganization}
+                onChange={(e) => setIssuingOrganization(e.target.value)}
+                placeholder="Organization name or https://www.linkedin.com/company/googlegemini/"
                 className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
               />
+              <span className="text-[10px] text-indigo-700 block mt-0.5 truncate">
+                LinkedIn Display Name: <span className="font-semibold">{parseIssuingOrganization(issuingOrganization).displayName}</span>
+              </span>
             </div>
 
             <div>
@@ -835,15 +846,72 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
       </div>
 
       {/* Sent Readymade Certificates History */}
+      {(() => {
+        const q = historySearch.trim().toLowerCase();
+        const filteredHistory = readymadeHistory.filter(cert => {
+          const matchesType =
+            historyTypeFilter === 'all' || (cert.readymadeFileType || 'pdf') === historyTypeFilter;
+          if (!matchesType) return false;
+          if (!q) return true;
+          return (
+            (cert.certificateId || '').toLowerCase().includes(q) ||
+            (cert.studentName || '').toLowerCase().includes(q) ||
+            (cert.initiativeName || '').toLowerCase().includes(q) ||
+            (cert.college || '').toLowerCase().includes(q) ||
+            (cert.programName || '').toLowerCase().includes(q) ||
+            (cert.issuingOrganization || '').toLowerCase().includes(q) ||
+            (cert.readymadeFileName || '').toLowerCase().includes(q) ||
+            (cert.caName || '').toLowerCase().includes(q)
+          );
+        });
+
+        return (
       <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h3 className="text-sm font-bold text-gray-900">
-              Sent Readymade Certificates ({readymadeHistory.length})
+              Sent Readymade Certificates ({filteredHistory.length}
+              {filteredHistory.length !== readymadeHistory.length ? ` of ${readymadeHistory.length}` : ''})
             </h3>
             <p className="text-xs text-gray-500">
               Every readymade certificate gets a permanent Certificate ID, live Verification Link, Verified On timestamp, and LinkedIn credential support.
             </p>
+          </div>
+
+          <div className="flex items-center flex-wrap gap-2">
+            <div className="relative min-w-[230px]">
+              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                placeholder="Search by Certificate ID, student, event..."
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-gray-300 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              />
+            </div>
+
+            <select
+              value={historyTypeFilter}
+              onChange={(e) => setHistoryTypeFilter(e.target.value as 'all' | 'pdf' | 'image')}
+              className="px-3 py-1.5 bg-slate-50 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+            >
+              <option value="all">All Files</option>
+              <option value="pdf">PDF Only</option>
+              <option value="image">Image Only</option>
+            </select>
+
+            {(historySearch || historyTypeFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHistorySearch('');
+                  setHistoryTypeFilter('all');
+                }}
+                className="px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-xl transition"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
 
@@ -860,14 +928,16 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {readymadeHistory.length === 0 ? (
+              {filteredHistory.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-gray-400">
-                    No readymade certificates uploaded yet.
+                    {readymadeHistory.length === 0
+                      ? 'No readymade certificates uploaded yet.'
+                      : 'No sent readymade certificates match your search.'}
                   </td>
                 </tr>
               ) : (
-                readymadeHistory.map(cert => {
+                filteredHistory.map(cert => {
                   const verifyUrl = `${origin}/verify/${cert.certificateId}`;
                   return (
                     <tr key={cert.certificateId} className="hover:bg-gray-50/70">
@@ -877,7 +947,9 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
                       </td>
                       <td className="py-2.5 px-3">
                         <span className="font-medium text-gray-800 block">{cert.initiativeName}</span>
-                        <span className="text-[10px] text-blue-600">{cert.programName}</span>
+                        <span className="text-[10px] text-blue-600">
+                          {parseIssuingOrganization(cert.issuingOrganization || cert.programName).displayName}
+                        </span>
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="flex items-center space-x-1.5">
@@ -952,6 +1024,16 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
                               <Download className="w-3.5 h-3.5" />
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingCert(cert)}
+                            className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-semibold inline-flex items-center space-x-1 transition"
+                            title="Edit Certificate Information or Replace File"
+                          >
+                            <Edit className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -962,6 +1044,8 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
           </table>
         </div>
       </div>
+        );
+      })()}
 
       {/* Preview Modal for History Item */}
       {previewCert && (
@@ -1012,6 +1096,26 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
           </div>
         </div>
       )}
+
+      {/* Edit Readymade Certificate Modal */}
+      <EditCertificateModal
+        isOpen={!!editingCert}
+        certificate={editingCert}
+        linkedStudent={
+          editingCert
+            ? students.find(s => s.id === editingCert.studentId) || null
+            : null
+        }
+        actorUid={actorUid}
+        actorEmail={actorEmail}
+        actorRole={actorRole}
+        onClose={() => setEditingCert(null)}
+        onSaved={(updated) => {
+          setReadymadeHistory(prev =>
+            prev.map(c => (c.certificateId === updated.certificateId ? updated : c))
+          );
+        }}
+      />
     </div>
   );
 };

@@ -21,6 +21,11 @@ import {
 import { downloadCertificatePdf } from '../utils/certificatePdf';
 import { CertificateTemplate } from './CertificateTemplate';
 import { BrandLogo } from './BrandLogo';
+import {
+  DEFAULT_ISSUING_ORGANIZATION_URL,
+  buildLinkedInCertificationUrl,
+  parseIssuingOrganization
+} from '../utils/linkedinOrg';
 
 interface VerificationPageProps {
   initialCertId?: string;
@@ -157,16 +162,19 @@ export const VerificationPage: React.FC<VerificationPageProps> = ({
     ? parseIssueYearMonth(certificate.participationDate, certificate.issuedAt)
     : { year: '', month: '' };
 
+  const issuingOrg = parseIssuingOrganization(
+    certificate?.issuingOrganization || DEFAULT_ISSUING_ORGANIZATION_URL
+  );
+
   const linkedInAddUrl = certificate
-    ? `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(
-        certificate.initiativeName || certificate.programName
-      )}&organizationName=${encodeURIComponent(
-        certificate.programName || 'Google Student Ambassador Program 2026'
-      )}&issueYear=${encodeURIComponent(issueYear)}&issueMonth=${encodeURIComponent(
-        issueMonth
-      )}&certId=${encodeURIComponent(certificate.certificateId)}&certUrl=${encodeURIComponent(
-        verificationUrl
-      )}`
+    ? buildLinkedInCertificationUrl({
+        credentialName: certificate.initiativeName || certificate.programName,
+        issuingOrganization: certificate.issuingOrganization || DEFAULT_ISSUING_ORGANIZATION_URL,
+        issueYear,
+        issueMonth,
+        certId: certificate.certificateId,
+        certUrl: verificationUrl
+      })
     : '';
 
   const verifiedOnDateFormatted = verifiedAt ? formatReadableDate(verifiedAt) : '';
@@ -471,8 +479,19 @@ export const VerificationPage: React.FC<VerificationPageProps> = ({
                         {certificate.caName}
                       </p>
                       <p className="text-xs text-blue-600 font-medium">
-                        Campus Ambassador ({certificate.caId}), {certificate.programName}
+                        Campus Ambassador ({certificate.caId}) &bull; {issuingOrg.displayName}
                       </p>
+                      {issuingOrg.companyUrl && (
+                        <a
+                          href={issuingOrg.companyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-[#0A66C2] hover:underline inline-flex items-center space-x-1 mt-0.5"
+                        >
+                          <span>{issuingOrg.companyUrl}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
                     {certificate.signatureUrl && (
                       <div className="h-10 border-l border-gray-200 pl-4 flex items-center">
@@ -511,7 +530,7 @@ export const VerificationPage: React.FC<VerificationPageProps> = ({
                         onClick={() =>
                           copyText(
                             'linkedinAll',
-                            `Name: ${certificate.initiativeName}\nIssuing Organization: ${certificate.programName}\nIssue Date: ${certificate.participationDate}\nVerified On: ${verifiedOnDateFormatted}\nCredential ID: ${certificate.certificateId}\nCredential URL: ${verificationUrl}`
+                            `Name: ${certificate.initiativeName}\nIssuing Organization: ${issuingOrg.displayName}${issuingOrg.companyUrl ? ` (${issuingOrg.companyUrl})` : ''}\nIssue Date: ${certificate.participationDate}\nVerified On: ${verifiedOnDateFormatted}\nCredential ID: ${certificate.certificateId}\nCredential URL: ${verificationUrl}`
                           )
                         }
                         className="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-semibold transition flex items-center space-x-1"
@@ -549,7 +568,17 @@ export const VerificationPage: React.FC<VerificationPageProps> = ({
                     </div>
                     <div className="p-2.5 bg-white rounded-xl border border-gray-200/80">
                       <span className="text-[10px] font-bold text-gray-400 uppercase block">Issuing Organization</span>
-                      <span className="font-semibold text-gray-900 line-clamp-1">{certificate.programName}</span>
+                      <span className="font-semibold text-gray-900 line-clamp-1">{issuingOrg.displayName}</span>
+                      {issuingOrg.companyUrl && (
+                        <a
+                          href={issuingOrg.companyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[10px] text-[#0A66C2] hover:underline truncate block mt-0.5"
+                        >
+                          {issuingOrg.companyUrl}
+                        </a>
+                      )}
                     </div>
                     <div className="p-2.5 bg-white rounded-xl border border-gray-200/80">
                       <span className="text-[10px] font-bold text-gray-400 uppercase block">Credential ID</span>

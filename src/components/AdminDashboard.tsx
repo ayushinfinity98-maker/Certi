@@ -55,6 +55,7 @@ import { CertificateDesigner } from './CertificateDesigner';
 import { MainCaFormBuilder } from './MainCaFormBuilder';
 import { PlaceholderRoleManager } from './PlaceholderRoleManager';
 import { ReadymadeCertificatePage } from './ReadymadeCertificatePage';
+import { EditCertificateModal } from './EditCertificateModal';
 import { AuditLogsView } from './AuditLogsView';
 import { checkAndSeedDemoDataIfEmpty } from '../services/seedData';
 import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
@@ -99,6 +100,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
   const [studentCertFilter, setStudentCertFilter] = useState<'all' | 'issued' | 'not_issued'>('all');
   const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
 
+  // Search & Filter (Sent / Issued Certificates)
+  const [certSearchQuery, setCertSearchQuery] = useState('');
+  const [certStatusFilter, setCertStatusFilter] = useState<'all' | 'valid' | 'revoked'>('all');
+  const [certTypeFilter, setCertTypeFilter] = useState<'all' | 'standard' | 'readymade'>('all');
+
   // Modals state
   const [isCaModalOpen, setIsCaModalOpen] = useState(false);
   const [editingCa, setEditingCa] = useState<CampusAmbassador | null>(null);
@@ -106,6 +112,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
   const [credentialsModalCa, setCredentialsModalCa] = useState<CampusAmbassador | null>(null);
   const [copiedCredentials, setCopiedCredentials] = useState(false);
   const [inspectingCert, setInspectingCert] = useState<Certificate | null>(null);
+  const [editingCert, setEditingCert] = useState<Certificate | null>(null);
   const [inspectingCaStudents, setInspectingCaStudents] = useState<{ ca: CampusAmbassador; students: Student[] } | null>(null);
   const [dispatchingLogId, setDispatchingLogId] = useState<string | null>(null);
   const [isDispatchingAll, setIsDispatchingAll] = useState(false);
@@ -1199,14 +1206,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end space-x-1.5">
                               {issuedCert && (
-                                <button
-                                  type="button"
-                                  onClick={() => setInspectingCert(issuedCert)}
-                                  className="px-2 py-1 text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition"
-                                  title="Inspect Issued Certificate"
-                                >
-                                  Inspect
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectingCert(issuedCert)}
+                                    className="px-2 py-1 text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition"
+                                    title="Inspect Issued Certificate"
+                                  >
+                                    Inspect
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingCert(issuedCert)}
+                                    className="px-2 py-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:bg-amber-50 rounded-lg transition inline-flex items-center space-x-1"
+                                    title="Edit Certificate Information"
+                                  >
+                                    <Edit className="w-3 h-3" />
+                                    <span>Edit Cert</span>
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
@@ -1388,13 +1406,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-xs">
-            <h3 className="text-base font-bold text-gray-900 mb-2">
-              System-Wide Issued Certificates ({allCertificates.length})
-            </h3>
-            <p className="text-xs text-gray-500 mb-4">
-              All officially issued Campus Ambassador System certificates across all institutions.
-            </p>
+          {(() => {
+            const cq = certSearchQuery.trim().toLowerCase();
+            const filteredCertificates = allCertificates.filter(cert => {
+              const matchesStatus = certStatusFilter === 'all' || cert.status === certStatusFilter;
+              if (!matchesStatus) return false;
+              const matchesType =
+                certTypeFilter === 'all' ||
+                (certTypeFilter === 'readymade' ? Boolean(cert.isReadymade) : !cert.isReadymade);
+              if (!matchesType) return false;
+              if (!cq) return true;
+              return (
+                (cert.certificateId || '').toLowerCase().includes(cq) ||
+                (cert.studentName || '').toLowerCase().includes(cq) ||
+                (cert.initiativeName || '').toLowerCase().includes(cq) ||
+                (cert.college || '').toLowerCase().includes(cq) ||
+                (cert.caName || '').toLowerCase().includes(cq) ||
+                (cert.caId || '').toLowerCase().includes(cq) ||
+                (cert.programName || '').toLowerCase().includes(cq) ||
+                (cert.issuingOrganization || '').toLowerCase().includes(cq)
+              );
+            });
+
+            return (
+          <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-xs space-y-4">
+            <div className="flex items-start justify-between flex-wrap gap-3">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  System-Wide Issued Certificates ({filteredCertificates.length}
+                  {filteredCertificates.length !== allCertificates.length ? ` of ${allCertificates.length}` : ''})
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Search and manage all officially issued &amp; sent Campus Ambassador System certificates.
+                </p>
+              </div>
+
+              <div className="flex items-center flex-wrap gap-2">
+                <div className="relative min-w-[240px]">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={certSearchQuery}
+                    onChange={(e) => setCertSearchQuery(e.target.value)}
+                    placeholder="Search by Certificate ID, student, event, CA..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-gray-300 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  />
+                </div>
+
+                <select
+                  value={certTypeFilter}
+                  onChange={(e) => setCertTypeFilter(e.target.value as 'all' | 'standard' | 'readymade')}
+                  className="px-3 py-1.5 bg-slate-50 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                >
+                  <option value="all">All Types</option>
+                  <option value="standard">Template Certificates</option>
+                  <option value="readymade">Readymade Uploads</option>
+                </select>
+
+                <select
+                  value={certStatusFilter}
+                  onChange={(e) => setCertStatusFilter(e.target.value as 'all' | 'valid' | 'revoked')}
+                  className="px-3 py-1.5 bg-slate-50 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                >
+                  <option value="all">All Status</option>
+                  <option value="valid">Valid</option>
+                  <option value="revoked">Revoked</option>
+                </select>
+
+                {(certSearchQuery || certStatusFilter !== 'all' || certTypeFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCertSearchQuery('');
+                      setCertStatusFilter('all');
+                      setCertTypeFilter('all');
+                    }}
+                    className="px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-xl transition"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -1409,14 +1502,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {allCertificates.length === 0 ? (
+                  {filteredCertificates.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-6 text-center text-gray-400">
-                        No certificates issued yet.
+                        {allCertificates.length === 0
+                          ? 'No certificates issued yet.'
+                          : 'No certificates found matching your search.'}
                       </td>
                     </tr>
                   ) : (
-                    allCertificates.map(cert => (
+                    filteredCertificates.map(cert => (
                       <tr key={cert.certificateId} className="hover:bg-gray-50">
                         <td className="py-2.5 px-3 font-mono font-bold text-blue-600">
                           {cert.certificateId}
@@ -1436,12 +1531,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <button
-                            onClick={() => setInspectingCert(cert)}
-                            className="text-xs font-semibold text-blue-600 hover:text-blue-800"
-                          >
-                            Inspect Certificate
-                          </button>
+                          <div className="flex items-center justify-end space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingCert(cert)}
+                              className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-semibold inline-flex items-center space-x-1 transition"
+                              title="Edit Certificate Information"
+                            >
+                              <Edit className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInspectingCert(cert)}
+                              className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+                            >
+                              Inspect Certificate
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1450,6 +1557,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
               </table>
             </div>
           </div>
+            );
+          })()}
         </div>
       )}
 
@@ -1578,10 +1687,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
       {inspectingCert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <span className="text-xs font-mono font-bold text-gray-500">
+                Certificate ID: {inspectingCert.certificateId}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = inspectingCert;
+                  setInspectingCert(null);
+                  setEditingCert(target);
+                }}
+                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold inline-flex items-center space-x-1.5 transition"
+              >
+                <Edit className="w-3.5 h-3.5" />
+                <span>Edit Certificate Info</span>
+              </button>
+            </div>
             <CertificateTemplate certificate={inspectingCert} onClose={() => setInspectingCert(null)} />
           </div>
         </div>
       )}
+
+      {/* Edit Certificate Modal */}
+      <EditCertificateModal
+        isOpen={!!editingCert}
+        certificate={editingCert}
+        linkedStudent={
+          editingCert
+            ? allStudents.find(s => s.id === editingCert.studentId) || null
+            : null
+        }
+        actorUid={adminUid}
+        actorEmail={adminEmail}
+        actorRole="admin"
+        onClose={() => setEditingCert(null)}
+        onSaved={(updated) => {
+          setAllCertificates(prev =>
+            prev.map(c => (c.certificateId === updated.certificateId ? updated : c))
+          );
+          void loadData();
+        }}
+      />
 
       {/* Inspect CA Students Modal */}
       {inspectingCaStudents && (

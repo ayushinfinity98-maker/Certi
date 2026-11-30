@@ -48,6 +48,7 @@ import { MainCaFormBuilder } from './MainCaFormBuilder';
 import { PlaceholderRoleManager } from './PlaceholderRoleManager';
 import { StandardCaSharedForms } from './StandardCaSharedForms';
 import { ReadymadeCertificatePage } from './ReadymadeCertificatePage';
+import { EditCertificateModal } from './EditCertificateModal';
 import {
   importFormSubmissionToStudent,
   subscribeToActiveSharedCaForms,
@@ -100,6 +101,7 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [viewingCertificate, setViewingCertificate] = useState<Certificate | null>(null);
+  const [editingCert, setEditingCert] = useState<Certificate | null>(null);
   const [issuingSingleStudent, setIssuingSingleStudent] = useState<Student | null>(null);
   const [emailingStudent, setEmailingStudent] = useState<Student | null>(null);
 
@@ -215,6 +217,19 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
     }
   };
 
+  const handleOpenEditCertificate = async (certificateId: string) => {
+    try {
+      const snap = await getDoc(doc(db, 'certificates', certificateId));
+      if (snap.exists()) {
+        setEditingCert(snap.data() as Certificate);
+      } else {
+        alert('Certificate document not found.');
+      }
+    } catch (err: any) {
+      alert(`Error loading certificate: ${err.message}`);
+    }
+  };
+
   // Selection logic for bulk issuance
   const toggleSelectAll = () => {
     if (selectedStudentIds.size === filteredStudents.length) {
@@ -238,9 +253,12 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
   const initiatives = Array.from(new Set(students.map(s => s.initiativeName))).filter(Boolean);
 
   const filteredStudents = students.filter(s => {
-    const matchesSearch = s.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.initiativeName.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = searchQuery.toLowerCase();
+    const matchesSearch = s.fullName.toLowerCase().includes(q) ||
+      s.email.toLowerCase().includes(q) ||
+      s.initiativeName.toLowerCase().includes(q) ||
+      (s.certificateId || '').toLowerCase().includes(q) ||
+      (s.college || '').toLowerCase().includes(q);
     const matchesStatus = statusFilter === 'all' || s.certificateStatus === statusFilter;
     const matchesInitiative = initiativeFilter === 'all' || s.initiativeName === initiativeFilter;
     return matchesSearch && matchesStatus && matchesInitiative;
@@ -541,7 +559,7 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search students by name, email, or initiative..."
+                placeholder="Search by name, email, Certificate ID, or initiative..."
                 className="w-full pl-9 pr-3 py-1.5 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
               />
             </div>
@@ -749,6 +767,15 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
                               >
                                 <Eye className="w-3 h-3 mr-1" /> View
                               </button>
+
+                              <button
+                                onClick={() => student.certificateId && handleOpenEditCertificate(student.certificateId)}
+                                disabled={ca.permissions?.canEditStudents === false}
+                                className="px-2 py-1 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-lg text-[11px] font-bold shadow-2xs transition flex items-center disabled:opacity-40"
+                                title="Edit Certificate Information"
+                              >
+                                <Edit className="w-3 h-3 mr-1" /> Edit Cert
+                              </button>
                             </>
                           ) : (
                             <button
@@ -837,6 +864,25 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
       {viewingCertificate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <span className="text-xs font-mono font-bold text-gray-500">
+                Certificate ID: {viewingCertificate.certificateId}
+              </span>
+              {ca.permissions?.canEditStudents !== false && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingCertificate;
+                    setViewingCertificate(null);
+                    setEditingCert(target);
+                  }}
+                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold inline-flex items-center space-x-1.5 transition"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                  <span>Edit Certificate Info</span>
+                </button>
+              )}
+            </div>
             <CertificateTemplate
               certificate={viewingCertificate}
               onClose={() => setViewingCertificate(null)}
@@ -844,6 +890,24 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
           </div>
         </div>
       )}
+
+      {/* Edit Certificate Modal */}
+      <EditCertificateModal
+        isOpen={!!editingCert}
+        certificate={editingCert}
+        linkedStudent={
+          editingCert
+            ? students.find(s => s.id === editingCert.studentId) || null
+            : null
+        }
+        actorUid={ca.uid}
+        actorEmail={actorEmail}
+        actorRole="ca"
+        onClose={() => setEditingCert(null)}
+        onSaved={() => {
+          void loadData();
+        }}
+      />
 
     </div>
   );

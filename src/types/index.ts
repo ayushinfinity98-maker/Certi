@@ -72,6 +72,7 @@ export interface Certificate {
   caId: string;
   signatureUrl: string;
   programName: string; // "Google Student Ambassador Program 2026"
+  issuingOrganization?: string; // Name or LinkedIn Company URL (default: https://www.linkedin.com/company/googlegemini/)
   status: 'valid' | 'revoked';
   verificationUrl: string;
   customFields?: Record<string, string>;

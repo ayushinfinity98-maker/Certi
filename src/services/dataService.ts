@@ -464,6 +464,37 @@ export function subscribeToCertificates(
   }
 }
 
+export function subscribeToCertificatesForCA(
+  caUid: string,
+  onUpdate: (certs: Certificate[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cached = loadCache<Certificate[]>(KEY_CERTS, []).filter(c => c.caUid === caUid);
+  if (cached.length > 0) {
+    onUpdate(cached);
+  }
+
+  try {
+    const q = query(collection(db, 'certificates'), where('caUid', '==', caUid));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const fromDb = snapshot.docs.map(d => ({ ...d.data(), certificateId: d.id } as Certificate));
+        const others = loadCache<Certificate[]>(KEY_CERTS, []).filter(c => c.caUid !== caUid);
+        saveCache(KEY_CERTS, [...fromDb, ...others]);
+        onUpdate(fromDb);
+      },
+      (error) => {
+        console.warn('Real-time CA certificates listener warning:', error);
+        if (onError) onError(error);
+      }
+    );
+  } catch (err: any) {
+    console.warn('Could not attach onSnapshot for CA certificates:', err);
+    return () => {};
+  }
+}
+
 export function subscribeToAllStudents(
   onUpdate: (students: Student[]) => void,
   onError?: (err: Error) => void
@@ -803,24 +834,176 @@ export async function issueCertificateForStudent(
  
   return { certificate: newCertificate, emailResult };
 }
+
+export interface IssueReadymadeCertificateInput {
+  certificateId?: string;
+  studentId?: string;
+  studentName: string;
+  studentEmail: string;
+  initiativeName: string;
+  college: string;
+  semester?: string;
+  participationDate: string;
+  caUid: string;
+  caName: string;
+  caId: string;
+  programName?: string;
+  fileType: 'pdf' | 'image';
+  fileMime: string;
+  fileName: string;
+  fileDataUrl: string;
+  sendEmailNow?: boolean;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: 'admin' | 'ca';
+}
+
+export async function issueReadymadeCertificate(
+  input: IssueReadymadeCertificateInput
+): Promise<{
+  certificate: Certificate;
+  emailResult?: { success: boolean; queued?: boolean; error?: string };
+  storedInCloudFile: boolean;
+}> {
+  const cleanCaId = (input.caId || 'RM').replace(/[^A-Za-z0-9]/g, '') || 'RM';
+  const randomCode = Math.random().toString(36).substring(2, 7).toUpperCase();
+  const rawId = (input.certificateId || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const certificateId = rawId.length >= 6 && rawId.length <= 64
+    ? rawId
+    : `GSAP-2026-${cleanCaId}-${randomCode}`;
+
+  const origin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://google-student-ambassador-2026.web.app';
+  const verificationUrl = `${origin}/verify/${certificateId}`;
+  const now = new Date().toISOString();
+  const studentId = input.studentId || `rm_${Date.now()}_${randomCode.toLowerCase()}`;
+
+  // Full certificate object for immediate preview, local cache, and direct email attachment
+  const fullCertificate: Certificate = {
+    certificateId,
+    studentId,
+    studentName: input.studentName.trim(),
+    initiativeName: input.initiativeName.trim(),
+    semester: (input.semester || 'N/A').trim(),
+    college: (input.college || 'Independent / Campus').trim(),
+    participationDate: input.participationDate,
+    caUid: input.caUid,
+    caName: input.caName.trim(),
+    caId: input.caId,
+    signatureUrl: '',
+    programName: (input.programName || 'Google Student Ambassador Program 2026').trim(),
+    status: 'valid',
+    verificationUrl,
+    isReadymade: true,
+    readymadeFileType: input.fileType,
+    readymadeFileMime: input.fileMime,
+    readymadeFileName: input.fileName,
+    readymadeFileDataUrl: input.fileDataUrl,
+    issuedAt: now
+  };
+
+  // Firestore document limit is 1 MiB (~1,048,576 bytes). Keep cloud payload safe if file data URL is very large.
+  const canPersistFileInFirestore = input.fileDataUrl.length <= 920_000;
+  const firestoreCertificate: Certificate = canPersistFileInFirestore
+    ? fullCertificate
+    : {
+        ...fullCertificate,
+        readymadeFileDataUrl: undefined
+      };
+
+  const cachedCerts = loadCache<Certificate[]>(KEY_CERTS, []);
+  saveCache(KEY_CERTS, [fullCertificate, ...cachedCerts.filter(c => c.certificateId !== certificateId)]);
+
+  await setDoc(doc(db, 'certificates', certificateId), stripUndefined(firestoreCertificate));
+
+  // If linked to an existing registered student, update their certificate status
+  if (input.studentId && !input.studentId.startsWith('rm_')) {
+    try {
+      await updateDoc(doc(db, 'students', input.studentId), {
+        certificateStatus: 'issued',
+        certificateId,
+        updatedAt: now
+      });
+      const cachedStudents = loadCache<Student[]>(KEY_STUDENTS, []);
+      saveCache(
+        KEY_STUDENTS,
+        cachedStudents.map(s =>
+          s.id === input.studentId
+            ? { ...s, certificateStatus: 'issued' as const, certificateId, updatedAt: now }
+            : s
+        )
+      );
+    } catch (err) {
+      console.warn('Could not update linked student status for readymade certificate:', err);
+    }
+  }
+
+  let emailResult: { success: boolean; queued?: boolean; error?: string } | undefined;
+  if (input.sendEmailNow !== false && input.studentEmail.trim()) {
+    const recipientStudent: Student = {
+      id: studentId,
+      caUid: input.caUid,
+      caId: input.caId,
+      fullName: input.studentName.trim(),
+      email: input.studentEmail.trim(),
+      college: (input.college || 'Independent / Campus').trim(),
+      semester: (input.semester || 'N/A').trim(),
+      initiativeName: input.initiativeName.trim(),
+      participationDate: input.participationDate,
+      certificateStatus: 'issued',
+      certificateId,
+      createdAt: now,
+      updatedAt: now
+    };
+    emailResult = await dispatchCertificateEmail(fullCertificate, recipientStudent);
+  }
+
+  await logAuditEvent(
+    input.actorUid,
+    input.actorEmail,
+    input.actorRole,
+    'READYMADE_CERTIFICATE_ISSUED',
+    `Issued readymade ${input.fileType.toUpperCase()} certificate ${certificateId} to ${input.studentName} (${input.studentEmail || 'no email'})`,
+    certificateId
+  );
+
+  return {
+    certificate: fullCertificate,
+    emailResult,
+    storedInCloudFile: canPersistFileInFirestore
+  };
+}
  
 /**
  * Public Certificate Verification
  */
 export async function getCertificateForVerification(certificateId: string): Promise<Certificate | null> {
-  const cached = loadCache<Certificate[]>(KEY_CERTS, []);
-  const foundInCache = cached.find(c => c.certificateId.trim().toUpperCase() === certificateId.trim().toUpperCase());
+  const cleanId = certificateId.trim();
+  if (!cleanId) return null;
+  const upperId = cleanId.toUpperCase();
 
-  try {
-    const certRef = doc(db, 'certificates', certificateId);
-    const snap = await getDoc(certRef);
-    if (snap.exists()) {
-      const fromDb = snap.data() as Certificate;
-      saveCache(KEY_CERTS, [fromDb, ...cached.filter(c => c.certificateId !== fromDb.certificateId)]);
-      return fromDb;
+  const cached = loadCache<Certificate[]>(KEY_CERTS, []);
+  const foundInCache = cached.find(c => c.certificateId.trim().toUpperCase() === upperId);
+
+  const idsToTry = cleanId === upperId ? [cleanId] : [cleanId, upperId];
+  const dbsToTry = ACTIVE_FIRESTORE_DB_ID !== '(default)' ? [db, defaultDb] : [db];
+
+  for (const targetDb of dbsToTry) {
+    for (const candidateId of idsToTry) {
+      try {
+        const certRef = doc(targetDb, 'certificates', candidateId);
+        const snap = await getDoc(certRef);
+        if (snap.exists()) {
+          const fromDb = snap.data() as Certificate;
+          saveCache(KEY_CERTS, [fromDb, ...cached.filter(c => c.certificateId !== fromDb.certificateId)]);
+          return fromDb;
+        }
+      } catch (error) {
+        console.warn('Error fetching verification cert from db:', error);
+      }
     }
-  } catch (error) {
-    console.warn('Error fetching verification cert from db, checking cache:', error);
   }
 
   return foundInCache || null;

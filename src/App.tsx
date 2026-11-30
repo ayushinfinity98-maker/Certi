@@ -28,16 +28,16 @@ function resolveRouteFromLocation(): { view: PublicView; certId: string; formId:
     return { view: 'terms', certId: '', formId: '' };
   }
   if (rawPath.startsWith('/form/')) {
-    const idFromPath = rawPath.replace('/form/', '');
+    const idFromPath = decodeURIComponent(rawPath.replace('/form/', '').split('/')[0] || '').trim();
     if (idFromPath) {
       return { view: 'form', certId: '', formId: idFromPath };
     }
   }
   if (verifyParam) {
-    return { view: 'verify', certId: verifyParam, formId: '' };
+    return { view: 'verify', certId: decodeURIComponent(verifyParam).trim(), formId: '' };
   }
   if (rawPath.startsWith('/verify/')) {
-    const idFromPath = rawPath.replace('/verify/', '');
+    const idFromPath = decodeURIComponent(rawPath.replace('/verify/', '').split('/')[0] || '').trim();
     if (idFromPath) {
       return { view: 'verify', certId: idFromPath, formId: '' };
     }

@@ -143,7 +143,35 @@ export const CertificateTemplate: React.FC<CertificateTemplateProps> = ({
         </div>
       )}
 
-      {/* Main Certificate Viewport Container */}
+      {certificate.isReadymade ? (
+        <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden relative border border-gray-200 aspect-[1.414/1] flex flex-col items-center justify-center">
+          {certificate.readymadeFileDataUrl ? (
+            certificate.readymadeFileType === 'image' ? (
+              <img
+                src={certificate.readymadeFileDataUrl}
+                alt={`Certificate for ${certificate.studentName}`}
+                className="w-full h-full object-contain bg-slate-50"
+              />
+            ) : (
+              <iframe
+                src={certificate.readymadeFileDataUrl}
+                title={`Certificate ${certificate.certificateId}`}
+                className="w-full h-full border-0"
+              />
+            )
+          ) : (
+            <div className="p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-gray-800">
+                Readymade Certificate ({certificate.readymadeFileName || certificate.certificateId})
+              </p>
+              <p className="text-xs text-gray-500">
+                Verified Certificate ID: <span className="font-mono font-bold text-blue-600">{certificate.certificateId}</span>
+              </p>
+            </div>
+          )}
+        </div>
+      ) : (
+      /* Main Certificate Viewport Container */
       <div 
         id="printable-certificate"
         className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden relative border border-gray-200 transition-all aspect-[1.414/1] p-6 sm:p-10 select-none"
@@ -470,6 +498,7 @@ export const CertificateTemplate: React.FC<CertificateTemplateProps> = ({
         )}
 
       </div>
+      )}
     </div>
   );
 };

@@ -7,8 +7,10 @@ export interface SendGmailParams {
   fromEmail: string;
   subject: string;
   textBody: string;
+  htmlBody?: string;
   attachmentFilename?: string;
   attachmentBase64DataUrl?: string;
+  attachmentMimeType?: string;
 }
 
 function encodeBase64Url(input: string): string {
@@ -55,6 +57,14 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function formatTextWithClickableLinks(text: string): string {
+  const escaped = escapeHtml(text);
+  return escaped.replace(
+    /(https?:\/\/[^\s<>"']+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" style="color: #1a73e8; text-decoration: underline;">$1</a>'
+  );
+}
+
 /**
  * Sends an email via the Gmail API (`users/me/messages/send`) using the in-memory Google access token.
  */
@@ -75,7 +85,9 @@ export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ m
   const mixedBoundary = `mixed_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const altBoundary = `alt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-  const htmlBody = `<div style="font-family: Arial, Helvetica, sans-serif; color: #202124; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(params.textBody)}</div>`;
+  const htmlBody =
+    params.htmlBody ||
+    `<div style="font-family: Arial, Helvetica, sans-serif; color: #202124; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${formatTextWithClickableLinks(params.textBody)}</div>`;
 
   const headers = [
     `From: ${encodeMimeHeaderWord(safeFromName)} <${cleanFromEmail}>`,
@@ -89,6 +101,7 @@ export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ m
 
   if (params.attachmentBase64DataUrl && params.attachmentFilename) {
     const cleanFilename = params.attachmentFilename.replace(/["\r\n]/g, '');
+    const cleanMimeType = (params.attachmentMimeType || 'application/pdf').replace(/["\r\n]/g, '').trim() || 'application/pdf';
     const cleanB64 = chunkBase64(stripDataUrlPrefix(params.attachmentBase64DataUrl));
 
     headers.push(`Content-Type: multipart/mixed; boundary="${mixedBoundary}"`);
@@ -112,7 +125,7 @@ export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ m
       `--${altBoundary}--`,
       '',
       `--${mixedBoundary}`,
-      `Content-Type: application/pdf; name="${cleanFilename}"`,
+      `Content-Type: ${cleanMimeType}; name="${cleanFilename}"`,
       'Content-Transfer-Encoding: base64',
       `Content-Disposition: attachment; filename="${cleanFilename}"`,
       '',

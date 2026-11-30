@@ -75,6 +75,11 @@ export interface Certificate {
   status: 'valid' | 'revoked';
   verificationUrl: string;
   customFields?: Record<string, string>;
+  isReadymade?: boolean;
+  readymadeFileType?: 'pdf' | 'image';
+  readymadeFileMime?: string;
+  readymadeFileName?: string;
+  readymadeFileDataUrl?: string;
   issuedAt: string;
 }
 

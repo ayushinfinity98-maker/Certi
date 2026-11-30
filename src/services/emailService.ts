@@ -160,6 +160,84 @@ export function renderEmailContent(
   };
 }
 
+function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function linkifyHtmlBody(text: string): string {
+  return escapeEmailHtml(text).replace(
+    /(https?:\/\/[^\s<>"']+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" style="color: #1a73e8; text-decoration: underline; word-break: break-all;">$1</a>'
+  );
+}
+
+function buildCertificateHtmlEmail(params: {
+  bodyText: string;
+  footerText: string;
+  certificateId: string;
+  verificationUrl: string;
+  studentName: string;
+  initiativeName: string;
+  fileLabel: string;
+}): string {
+  const safeId = escapeEmailHtml(params.certificateId);
+  const safeUrl = escapeEmailHtml(params.verificationUrl);
+  const safeStudent = escapeEmailHtml(params.studentName);
+  const safeEvent = escapeEmailHtml(params.initiativeName);
+  const safeFileLabel = escapeEmailHtml(params.fileLabel);
+
+  return `<!DOCTYPE html>
+<html>
+<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: Arial, Helvetica, sans-serif; color: #1e293b;">
+  <div style="max-width: 640px; margin: 24px auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+    <div style="background: linear-gradient(135deg, #1d4ed8, #4338ca); padding: 20px 24px; color: #ffffff;">
+      <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.9; font-weight: bold;">Campus Ambassador System</div>
+      <div style="font-size: 18px; font-weight: bold; margin-top: 4px;">Official Certificate &amp; Verification Link</div>
+      <div style="font-size: 12px; opacity: 0.9; margin-top: 2px;">${safeStudent} &bull; ${safeEvent}</div>
+    </div>
+
+    <div style="padding: 24px;">
+      <div style="font-size: 14px; line-height: 1.65; color: #202124; white-space: pre-wrap;">${linkifyHtmlBody(params.bodyText)}</div>
+
+      <div style="margin-top: 24px; padding: 18px; background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;">
+        <div style="font-size: 12px; font-weight: bold; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px;">
+          Online Verification &amp; LinkedIn Credentials
+        </div>
+
+        <div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;">
+          <strong>Attachment:</strong> ${safeFileLabel} attached to this email
+        </div>
+        <div style="font-size: 13px; color: #1e293b; margin-bottom: 6px;">
+          <strong>Certificate ID:</strong>
+          <span style="font-family: monospace; background: #ffffff; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px; font-weight: bold; color: #1d4ed8;">${safeId}</span>
+        </div>
+        <div style="font-size: 13px; color: #1e293b; margin-bottom: 14px; word-break: break-all;">
+          <strong>Verification Link:</strong>
+          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; text-decoration: underline;">${safeUrl}</a>
+        </div>
+
+        <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1d4ed8; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 11px 20px; border-radius: 10px;">
+          Open Certificate Verification Page &rarr;
+        </a>
+
+        <div style="font-size: 11px; color: #475569; margin-top: 10px; line-height: 1.5;">
+          Open the link above anytime to view your certificate, copy your <strong>Certificate ID</strong> and <strong>Verification Link</strong>, see your live <strong>Verified On</strong> date, and add this credential directly to LinkedIn.
+        </div>
+      </div>
+
+      <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0 14px 0;" />
+      <div style="font-size: 12px; color: #64748b; line-height: 1.5;">${escapeEmailHtml(params.footerText)}</div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 /**
  * Dispatches an official email with PDF certificate attached strictly via the Main Admin's Gmail account.
  * Never marks an email as delivered unless Gmail API actually accepted it.
@@ -207,8 +285,48 @@ export async function dispatchCertificateEmail(
       return { success: false, queued: true, logId, error: reason };
     }
 
-    // Generate verified PDF certificate attachment in memory
-    const { base64, filename } = await generateCertificatePdfBlob(cert);
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://google-student-ambassador-2026.web.app';
+    const verificationUrl = `${origin}/verify/${cert.certificateId}`;
+    let finalBody = rendered.body;
+    if (cert.isReadymade && cert.readymadeFileType === 'image') {
+      finalBody = finalBody.replace(/digitally-signed PDF certificate/gi, 'official image certificate');
+    }
+    if (!finalBody.includes(cert.certificateId) || !finalBody.includes(verificationUrl)) {
+      finalBody += `\n\nVerification Details:\n• Certificate ID: ${cert.certificateId}\n• Verification Link: ${verificationUrl}`;
+    }
+
+    let attachmentFilename: string;
+    let attachmentBase64DataUrl: string;
+    let attachmentMimeType: string;
+
+    if (cert.isReadymade && cert.readymadeFileDataUrl) {
+      const ext = cert.readymadeFileType === 'image' ? 'png' : 'pdf';
+      attachmentFilename = cert.readymadeFileName || `Certificate_${cert.certificateId}.${ext}`;
+      attachmentBase64DataUrl = cert.readymadeFileDataUrl;
+      attachmentMimeType =
+        cert.readymadeFileMime || (cert.readymadeFileType === 'image' ? 'image/png' : 'application/pdf');
+    } else {
+      // Generate verified PDF certificate attachment in memory
+      const generated = await generateCertificatePdfBlob(cert);
+      attachmentFilename = generated.filename;
+      attachmentBase64DataUrl = generated.base64;
+      attachmentMimeType = 'application/pdf';
+    }
+
+    const fileLabel =
+      cert.isReadymade && cert.readymadeFileType === 'image'
+        ? `Image Certificate (${attachmentFilename})`
+        : `PDF Certificate (${attachmentFilename})`;
+
+    const htmlBody = buildCertificateHtmlEmail({
+      bodyText: finalBody,
+      footerText: rendered.footer,
+      certificateId: cert.certificateId,
+      verificationUrl,
+      studentName: student.fullName,
+      initiativeName: cert.initiativeName || student.initiativeName,
+      fileLabel
+    });
 
     // Send real email via Main Admin Gmail API
     await sendEmailViaGmailApi({
@@ -217,9 +335,11 @@ export async function dispatchCertificateEmail(
       fromName: activeTemplate.senderName || 'Google Student Ambassador Program 2026',
       fromEmail: MAIN_ADMIN_EMAIL,
       subject: rendered.subject,
-      textBody: `${rendered.body}\n\n---\n${rendered.footer}`,
-      attachmentFilename: filename,
-      attachmentBase64DataUrl: base64
+      textBody: `${finalBody}\n\nVerify Online (Copy Certificate ID, Verification Link & View Verified On Date):\n${verificationUrl}\n\n---\n${rendered.footer}`,
+      htmlBody,
+      attachmentFilename,
+      attachmentBase64DataUrl,
+      attachmentMimeType
     });
 
     await updateDoc(logRef, {

@@ -26,7 +26,8 @@ import {
   Send,
   Trash2,
   Crown,
-  Sliders
+  Sliders,
+  Upload
 } from 'lucide-react';
 import { CampusAmbassador, Certificate, EmailLog, AuditLog, Student } from '../types';
 import { 
@@ -53,6 +54,7 @@ import { CertificateTemplate } from './CertificateTemplate';
 import { CertificateDesigner } from './CertificateDesigner';
 import { MainCaFormBuilder } from './MainCaFormBuilder';
 import { PlaceholderRoleManager } from './PlaceholderRoleManager';
+import { ReadymadeCertificatePage } from './ReadymadeCertificatePage';
 import { AuditLogsView } from './AuditLogsView';
 import { checkAndSeedDemoDataIfEmpty } from '../services/seedData';
 import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
@@ -70,7 +72,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
   const { isAdminGmailConnected, connectAdminGmail, isCloudAuthenticated, connectCloudAdminSession } = useAuth();
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'cas' | 'students' | 'designer' | 'forms_roles' | 'templates' | 'certificates' | 'audit'>('cas');
+  const [activeTab, setActiveTab] = useState<'cas' | 'students' | 'designer' | 'readymade' | 'forms_roles' | 'templates' | 'certificates' | 'audit'>('cas');
   const [cas, setCas] = useState<CampusAmbassador[]>([]);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [studentsLoaded, setStudentsLoaded] = useState(false);
@@ -701,6 +703,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
         </button>
 
         <button
+          onClick={() => setActiveTab('readymade')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
+            activeTab === 'readymade'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+          }`}
+        >
+          <Upload className="w-4 h-4" />
+          <span>Send Readymade Cert</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('forms_roles')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
             activeTab === 'forms_roles'
@@ -1218,6 +1232,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
       {/* TAB: Certificate Designer & Custom Templates */}
       {activeTab === 'designer' && (
         <CertificateDesigner adminUid={adminUid} adminEmail={adminEmail} />
+      )}
+
+      {/* TAB: Send Readymade Certificate (PDF or Image, Zero Editing) */}
+      {activeTab === 'readymade' && (
+        <ReadymadeCertificatePage
+          actorUid={adminUid}
+          actorEmail={adminEmail}
+          actorName="Super Admin"
+          actorRole="admin"
+          caUid={adminUid}
+          caId="ADMIN"
+          caName="Program Administrator"
+          students={allStudents}
+          canSendEmails={true}
+          canIssueCertificates={true}
+        />
       )}
 
       {/* TAB: Forms & Placeholder Roles (Admin > Main CA > CA) */}

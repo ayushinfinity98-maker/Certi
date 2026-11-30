@@ -24,7 +24,8 @@ import {
   School,
   Crown,
   FileText,
-  Sliders
+  Sliders,
+  Upload
 } from 'lucide-react';
 import { Student, CampusAmbassador, Certificate, EmailLog, CaRegistrationForm, FormSubmission } from '../types';
 import { 
@@ -46,6 +47,7 @@ import { SendEmailModal } from './SendEmailModal';
 import { MainCaFormBuilder } from './MainCaFormBuilder';
 import { PlaceholderRoleManager } from './PlaceholderRoleManager';
 import { StandardCaSharedForms } from './StandardCaSharedForms';
+import { ReadymadeCertificatePage } from './ReadymadeCertificatePage';
 import {
   importFormSubmissionToStudent,
   subscribeToActiveSharedCaForms,
@@ -63,7 +65,7 @@ interface CaDashboardProps {
 
 export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEmail }) => {
   const [ca, setCa] = useState<CampusAmbassador>(initialCa);
-  const [activeSubTab, setActiveSubTab] = useState<'students' | 'forms' | 'placeholders' | 'shared_forms'>('students');
+  const [activeSubTab, setActiveSubTab] = useState<'students' | 'forms' | 'placeholders' | 'shared_forms' | 'readymade'>('students');
   const [students, setStudents] = useState<Student[]>([]);
   const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
   const [caForms, setCaForms] = useState<CaRegistrationForm[]>([]);
@@ -80,7 +82,7 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
   }, [initialCa]);
 
   useEffect(() => {
-    if (!isMainCa && activeSubTab !== 'students' && activeSubTab !== 'shared_forms') {
+    if (!isMainCa && activeSubTab !== 'students' && activeSubTab !== 'shared_forms' && activeSubTab !== 'readymade') {
       setActiveSubTab('students');
     } else if (isMainCa && activeSubTab === 'shared_forms') {
       setActiveSubTab('forms');
@@ -427,6 +429,19 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
             <Sliders className="w-4 h-4" />
             <span>Certificate Info &amp; Placeholder Roles</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('readymade')}
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
+              activeSubTab === 'readymade'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+            }`}
+          >
+            <Upload className="w-4 h-4" />
+            <span>Send Readymade Cert</span>
+          </button>
         </div>
       ) : (
         <div className="flex items-center flex-wrap gap-2 border-b border-gray-200 pb-2">
@@ -460,10 +475,36 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('readymade')}
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
+              activeSubTab === 'readymade'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+            }`}
+          >
+            <Upload className="w-4 h-4" />
+            <span>Send Readymade Cert</span>
+          </button>
         </div>
       )}
 
-      {isMainCa && activeSubTab === 'forms' ? (
+      {activeSubTab === 'readymade' ? (
+        <ReadymadeCertificatePage
+          actorUid={ca.uid}
+          actorEmail={actorEmail}
+          actorName={ca.name}
+          actorRole="ca"
+          caUid={ca.uid}
+          caId={ca.caId}
+          caName={ca.name}
+          students={students}
+          canSendEmails={ca.permissions?.canSendEmails !== false}
+          canIssueCertificates={ca.permissions?.canIssueCertificates !== false}
+        />
+      ) : isMainCa && activeSubTab === 'forms' ? (
         <MainCaFormBuilder
           ca={ca}
           actorUid={ca.uid}

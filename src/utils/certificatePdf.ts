@@ -524,6 +524,19 @@ export async function renderCertificateToCanvas(
  * Generates and downloads the PDF certificate using jsPDF
  */
 export async function downloadCertificatePdf(cert: Certificate): Promise<void> {
+  if (cert.isReadymade && cert.readymadeFileDataUrl) {
+    const ext = cert.readymadeFileType === 'image' ? 'png' : 'pdf';
+    const cleanName = cert.studentName.replace(/[^a-zA-Z0-9]/g, '_') || 'Certificate';
+    const filename = cert.readymadeFileName || `Certificate_${cleanName}_${cert.certificateId}.${ext}`;
+    const a = document.createElement('a');
+    a.href = cert.readymadeFileDataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return;
+  }
+
   const qrDataUrl = await generateVerificationQr(cert.certificateId);
   const canvas = await renderCertificateToCanvas(cert, qrDataUrl);
   

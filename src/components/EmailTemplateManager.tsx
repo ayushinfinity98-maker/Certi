@@ -4,7 +4,11 @@ import { getActiveEmailTemplate, subscribeToActiveEmailTemplate, updateEmailTemp
 import { logEmailTemplateChange } from '../services/dataService';
 import { Mail, Save, Eye, Send, CheckCircle2, AlertCircle, Sparkles, Chrome } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { MAIN_ADMIN_EMAIL } from '../services/googleWorkspaceAuth';
+import {
+  MAIN_ADMIN_EMAIL,
+  formatPrivilegedAdminEmails,
+  isPrivilegedAdminEmail
+} from '../services/googleWorkspaceAuth';
 
 interface EmailTemplateManagerProps {
   adminUid: string;
@@ -12,14 +16,20 @@ interface EmailTemplateManagerProps {
 }
 
 export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ adminUid, adminEmail }) => {
-  const { isAdminGmailConnected, connectAdminGmail } = useAuth();
+  const { isAdminGmailConnected, workspaceAuthorizedEmail, connectAdminGmail } = useAuth();
+  const activeSenderEmail =
+    workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
+      ? workspaceAuthorizedEmail
+      : adminEmail && isPrivilegedAdminEmail(adminEmail)
+      ? adminEmail.toLowerCase().trim()
+      : MAIN_ADMIN_EMAIL;
   const [template, setTemplate] = useState<EmailTemplate | null>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [footer, setFooter] = useState('');
   const [senderName, setSenderName] = useState('');
-  const [senderEmail, setSenderEmail] = useState(MAIN_ADMIN_EMAIL);
-  const [testEmailAddress, setTestEmailAddress] = useState(MAIN_ADMIN_EMAIL);
+  const [senderEmail, setSenderEmail] = useState(activeSenderEmail);
+  const [testEmailAddress, setTestEmailAddress] = useState(activeSenderEmail);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
@@ -102,10 +112,10 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
     setTestStatus(null);
     try {
       const res = await connectAdminGmail();
-      if (res.email !== MAIN_ADMIN_EMAIL.toLowerCase()) {
+      if (!isPrivilegedAdminEmail(res.email)) {
         setTestStatus({
           type: 'error',
-          message: `Connected ${res.email}, but emails should be authorized from ${MAIN_ADMIN_EMAIL}.`
+          message: `Connected ${res.email}, but emails should be authorized from ${formatPrivilegedAdminEmails()}.`
         });
       }
     } catch (err: any) {
@@ -138,7 +148,7 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
       setConfirmTestSend(false);
       setTestStatus({
         type: 'success',
-        message: `Test email genuinely sent from ${MAIN_ADMIN_EMAIL} to ${testEmailAddress}!`
+        message: `Test email genuinely sent from ${activeSenderEmail} to ${testEmailAddress}!`
       });
       setTimeout(() => setTestStatus(null), 5000);
     } catch (err: any) {
@@ -395,12 +405,12 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
               Send Live Test Email
             </h3>
             <p className="text-[11px] text-gray-500">
-              Sends a real test message directly via <span className="font-mono font-semibold text-gray-700">{MAIN_ADMIN_EMAIL}</span> Gmail:
+              Sends a real test message directly via <span className="font-mono font-semibold text-gray-700">{activeSenderEmail}</span> Gmail:
             </p>
 
             {!isAdminGmailConnected ? (
               <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2 text-[11px] text-amber-900">
-                <p>Authorize {MAIN_ADMIN_EMAIL} with Google first to send live emails.</p>
+                <p>Authorize {activeSenderEmail} with Google first to send live emails.</p>
                 <button
                   type="button"
                   onClick={handleConnectGmail}
@@ -408,13 +418,13 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                   className="w-full py-1.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-lg font-bold transition flex items-center justify-center space-x-1.5"
                 >
                   <Chrome className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{isConnectingGmail ? 'Connecting...' : `Connect ${MAIN_ADMIN_EMAIL}`}</span>
+                  <span>{isConnectingGmail ? 'Connecting...' : `Connect ${activeSenderEmail}`}</span>
                 </button>
               </div>
             ) : (
               <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-800 flex items-center space-x-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>Connected as {MAIN_ADMIN_EMAIL}</span>
+                <span>Connected as {activeSenderEmail}</span>
               </div>
             )}
 
@@ -433,7 +443,7 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
 
             {confirmTestSend && (
               <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-900">
-                Send real test email to <span className="font-mono font-bold">{testEmailAddress}</span> from <span className="font-mono font-bold">{MAIN_ADMIN_EMAIL}</span>? Click again to confirm.
+                Send real test email to <span className="font-mono font-bold">{testEmailAddress}</span> from <span className="font-mono font-bold">{activeSenderEmail}</span>? Click again to confirm.
               </div>
             )}
 

@@ -27,7 +27,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email != null && request.auth.token.email.lower() == 'ayushinfinity98@gmail.com')
+        (request.auth.token.email != null && request.auth.token.email.lower() in ['ayushinfinity98@gmail.com', 'ayushriva123@gmail.com'])
       );
     }
 
@@ -111,8 +111,8 @@ service cloud.firestore {
 
     // Admins collection
     match /admins/{adminUid} {
-      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminUid || (request.auth.token.email != null && request.auth.token.email.lower() == 'ayushinfinity98@gmail.com')));
-      allow write: if isAdmin() || (isSignedIn() && request.auth.token.email != null && request.auth.token.email.lower() == 'ayushinfinity98@gmail.com');
+      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminUid || (request.auth.token.email != null && request.auth.token.email.lower() in ['ayushinfinity98@gmail.com', 'ayushriva123@gmail.com'])));
+      allow write: if isAdmin() || (isSignedIn() && request.auth.token.email != null && request.auth.token.email.lower() in ['ayushinfinity98@gmail.com', 'ayushriva123@gmail.com']);
     }
 
     // Students collection

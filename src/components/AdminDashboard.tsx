@@ -62,7 +62,11 @@ import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import { retryEmailDispatch } from '../services/emailService';
-import { MAIN_ADMIN_EMAIL } from '../services/googleWorkspaceAuth';
+import {
+  MAIN_ADMIN_EMAIL,
+  formatPrivilegedAdminEmails,
+  isPrivilegedAdminEmail
+} from '../services/googleWorkspaceAuth';
 
 interface AdminDashboardProps {
   adminUid: string;
@@ -70,7 +74,14 @@ interface AdminDashboardProps {
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminEmail }) => {
-  const { isAdminGmailConnected, connectAdminGmail, isCloudAuthenticated, connectCloudAdminSession } = useAuth();
+  const { role, workspaceAuthorizedEmail, isAdminGmailConnected, connectAdminGmail, isCloudAuthenticated, connectCloudAdminSession } = useAuth();
+  const activeSenderEmail =
+    workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
+      ? workspaceAuthorizedEmail
+      : isPrivilegedAdminEmail(adminEmail)
+      ? adminEmail.toLowerCase().trim()
+      : MAIN_ADMIN_EMAIL;
+  const adminRoleLabel = role === 'supreme' ? 'Supreme Admin' : 'Super Admin';
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'cas' | 'students' | 'designer' | 'readymade' | 'forms_roles' | 'templates' | 'certificates' | 'audit'>('cas');
@@ -332,15 +343,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
     setDispatchNotice(null);
     try {
       const res = await connectAdminGmail();
-      if (res.email === MAIN_ADMIN_EMAIL.toLowerCase()) {
+      if (isPrivilegedAdminEmail(res.email)) {
         setDispatchNotice({
           type: 'success',
-          message: `Gmail (${MAIN_ADMIN_EMAIL}) connected! You can now send or retry certificate emails.`
+          message: `Gmail (${res.email}) connected! You can now send or retry certificate emails directly from ${res.email}.`
         });
       } else {
         setDispatchNotice({
           type: 'error',
-          message: `Signed in as ${res.email}. Please connect with ${MAIN_ADMIN_EMAIL} to send official emails.`
+          message: `Signed in as ${res.email}. Please connect with ${formatPrivilegedAdminEmails()} to send official emails.`
         });
       }
     } catch (err: any) {
@@ -383,7 +394,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
       if (res.success) {
         setDispatchNotice({
           type: 'success',
-          message: `Sent PDF certificate email to ${log.studentEmail} via ${MAIN_ADMIN_EMAIL}!`
+          message: `Sent PDF certificate email to ${log.studentEmail} via ${activeSenderEmail}!`
         });
       } else {
         setDispatchNotice({
@@ -405,7 +416,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
   const handleDispatchAllPending = async () => {
     const queue = allEmailLogs.filter(l => l.status === 'pending' || l.status === 'failed');
     if (queue.length === 0) return;
-    if (!window.confirm(`Send ${queue.length} queued/failed certificate email(s) right now from ${MAIN_ADMIN_EMAIL}?`)) {
+    if (!window.confirm(`Send ${queue.length} queued/failed certificate email(s) right now from ${activeSenderEmail}?`)) {
       return;
     }
 
@@ -450,7 +461,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
     setIsDispatchingAll(false);
     setDispatchNotice({
       type: sent > 0 && failed === 0 ? 'success' : 'error',
-      message: `Batch dispatch complete: ${sent} sent via ${MAIN_ADMIN_EMAIL}, ${failed} failed.`
+      message: `Batch dispatch complete: ${sent} sent via ${activeSenderEmail}, ${failed} failed.`
     });
   };
 
@@ -528,7 +539,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
             <div>
               <span className="font-bold text-red-900">Cloud Database Write Session Not Active:</span>{' '}
               <span className="text-red-800">
-                New CA accounts cannot sync across browsers/devices until you authenticate once with Google ({MAIN_ADMIN_EMAIL}).
+                New CA accounts cannot sync across browsers/devices until you authenticate once with Google ({activeSenderEmail}).
               </span>
             </div>
           </div>
@@ -563,7 +574,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
           <Mail className={`w-4 h-4 shrink-0 ${isAdminGmailConnected ? 'text-emerald-600' : 'text-amber-600'}`} />
           <div>
             <span className="font-bold text-gray-900">
-              Official Gmail Dispatch ({MAIN_ADMIN_EMAIL}):
+              Official Gmail Dispatch ({activeSenderEmail}):
             </span>{' '}
             <span className={isAdminGmailConnected ? 'text-emerald-800 font-medium' : 'text-amber-900 font-medium'}>
               {isAdminGmailConnected
@@ -1262,7 +1273,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
         <ReadymadeCertificatePage
           actorUid={adminUid}
           actorEmail={adminEmail}
-          actorName="Super Admin"
+          actorName={adminRoleLabel}
           actorRole="admin"
           caUid={adminUid}
           caId="ADMIN"
@@ -1288,7 +1299,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
                 uid: adminUid,
                 caId: 'ADMIN',
                 caRole: 'main_ca',
-                name: 'Super Admin',
+                name: adminRoleLabel,
                 email: adminEmail,
                 college: 'Campus Ambassador System',
                 status: 'active',
@@ -1321,7 +1332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
                   Official Email Dispatch Logs ({allEmailLogs.length})
                 </h3>
                 <p className="text-xs text-gray-500">
-                  All emails are sent with PDF attachment strictly from <span className="font-mono font-semibold text-gray-700">{MAIN_ADMIN_EMAIL}</span>.
+                  All emails are sent with PDF attachment strictly from <span className="font-mono font-semibold text-gray-700">{activeSenderEmail}</span>.
                 </p>
               </div>
               <div className="flex items-center space-x-2">

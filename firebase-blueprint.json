@@ -8,7 +8,7 @@
         "uid": { "type": "string", "description": "Admin Firebase Auth UID" },
         "email": { "type": "string", "format": "email", "description": "Admin email address" },
         "name": { "type": "string", "description": "Admin full name", "maxLength": 100 },
-        "role": { "type": "string", "enum": ["superadmin", "admin"], "description": "Admin role" },
+        "role": { "type": "string", "enum": ["superadmin", "supreme", "admin"], "description": "Admin role" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
       },
@@ -137,7 +137,7 @@
         "id": { "type": "string", "description": "Log entry ID" },
         "actorUid": { "type": "string", "description": "UID of the user performing the action" },
         "actorEmail": { "type": "string", "format": "email", "description": "Email of the actor" },
-        "actorRole": { "type": "string", "enum": ["admin", "ca", "system"], "description": "Role of the actor" },
+        "actorRole": { "type": "string", "enum": ["admin", "supreme", "ca", "system"], "description": "Role of the actor" },
         "action": { "type": "string", "maxLength": 100, "description": "Action performed (e.g. CA_CREATED, SIGNATURE_UPDATED, CERTIFICATE_ISSUED)" },
         "details": { "type": "string", "maxLength": 2000, "description": "Details or metadata of the action" },
         "targetId": { "type": "string", "maxLength": 100, "description": "Target resource ID" },

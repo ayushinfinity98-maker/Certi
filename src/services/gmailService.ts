@@ -1,4 +1,11 @@
-import { getWorkspaceAuthToken, clearWorkspaceAuthToken, MAIN_ADMIN_EMAIL } from './googleWorkspaceAuth';
+import {
+  getWorkspaceAuthToken,
+  getWorkspaceAuthorizedEmail,
+  clearWorkspaceAuthToken,
+  isPrivilegedAdminEmail,
+  formatPrivilegedAdminEmails,
+  MAIN_ADMIN_EMAIL
+} from './googleWorkspaceAuth';
 
 export interface SendGmailParams {
   to: string;
@@ -70,13 +77,19 @@ function formatTextWithClickableLinks(text: string): string {
  */
 export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ messageId: string; threadId?: string }> {
   const token = getWorkspaceAuthToken();
+  const authorizedEmail = getWorkspaceAuthorizedEmail();
   if (!token) {
     throw new Error(
-      `Admin Gmail authorization required. Please connect ${MAIN_ADMIN_EMAIL} via Google Sign-In to send emails.`
+      `Admin Gmail authorization required. Please connect ${formatPrivilegedAdminEmails()} via Google Sign-In to send emails.`
     );
   }
 
-  const cleanFromEmail = MAIN_ADMIN_EMAIL;
+  const cleanFromEmail =
+    authorizedEmail && isPrivilegedAdminEmail(authorizedEmail)
+      ? authorizedEmail
+      : isPrivilegedAdminEmail(params.fromEmail)
+      ? params.fromEmail.toLowerCase().trim()
+      : MAIN_ADMIN_EMAIL;
   const safeFromName = params.fromName.replace(/["\r\n]/g, '').trim() || 'Google Student Ambassador Program 2026';
   const safeToEmail = params.to.trim();
   const safeToName = (params.toName || '').replace(/["\r\n]/g, '').trim();
@@ -168,7 +181,7 @@ export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ m
     clearWorkspaceAuthToken();
     const errJson = await response.json().catch(() => ({}));
     const detail = errJson?.error?.message || 'Gmail permission expired or denied.';
-    throw new Error(`Gmail authorization required (${response.status}): ${detail}. Please re-connect ${MAIN_ADMIN_EMAIL} via Google.`);
+    throw new Error(`Gmail authorization required (${response.status}): ${detail}. Please re-connect ${cleanFromEmail} via Google.`);
   }
 
   if (!response.ok) {

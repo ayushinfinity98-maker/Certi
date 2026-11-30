@@ -29,19 +29,23 @@ import {
 } from '../services/dataService';
 import {
   MAIN_ADMIN_EMAIL,
+  SUPREME_ADMIN_EMAIL,
   authorizeGoogleWorkspacePopup,
   clearWorkspaceAuthToken,
+  getAdminRoleForEmail,
   getWorkspaceAuthorizedEmail,
   isAdminGmailAuthorized,
+  isPrivilegedAdminEmail,
   subscribeWorkspaceAuth
 } from '../services/googleWorkspaceAuth';
 
 export const BOOTSTRAP_ADMIN_EMAIL = MAIN_ADMIN_EMAIL;
+export { SUPREME_ADMIN_EMAIL };
 const SESSION_STORAGE_KEY = 'gsap_active_auth_session_v2';
 
 interface AuthContextType {
   currentUser: User | { uid: string; email: string | null; displayName: string | null } | null;
-  role: 'superadmin' | 'admin' | 'ca' | null;
+  role: 'superadmin' | 'supreme' | 'admin' | 'ca' | null;
   caProfile: CampusAmbassador | null;
   adminProfile: AdminUser | null;
   isLoading: boolean;
@@ -76,7 +80,7 @@ function formatEmptyLookupReason(email: string): string {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<any | null>(null);
-  const [role, setRole] = useState<'superadmin' | 'admin' | 'ca' | null>(null);
+  const [role, setRole] = useState<'superadmin' | 'supreme' | 'admin' | 'ca' | null>(null);
   const [caProfile, setCaProfile] = useState<CampusAmbassador | null>(null);
   const [adminProfile, setAdminProfile] = useState<AdminUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -106,15 +110,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       setAuthError(null);
       const emailLower = (user.email || '').toLowerCase().trim();
-      const isSuperAdminEmail = emailLower === BOOTSTRAP_ADMIN_EMAIL.toLowerCase().trim();
+      const adminRole = getAdminRoleForEmail(emailLower);
 
-      // 1. SUPER ADMIN CHECK
-      if (isSuperAdminEmail) {
+      // 1. SUPER ADMIN / SUPREME ADMIN CHECK
+      if (adminRole) {
+        const defaultName = adminRole === 'supreme' ? 'Supreme Administrator' : 'Super Administrator';
         const adminData: AdminUser = {
           uid: user.uid,
-          email: BOOTSTRAP_ADMIN_EMAIL,
-          name: user.displayName || 'Super Administrator',
-          role: 'superadmin',
+          email: emailLower,
+          name: user.displayName || defaultName,
+          role: adminRole,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
@@ -125,7 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('Admin doc sync note:', e);
         }
 
-        setRole('superadmin');
+        setRole(adminRole);
         setAdminProfile(adminData);
         setCaProfile(null);
         return;
@@ -262,7 +267,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const connectAdminGmail = async () => {
-    return await authorizeGoogleWorkspacePopup(BOOTSTRAP_ADMIN_EMAIL);
+    const preferredHint =
+      currentUser?.email && isPrivilegedAdminEmail(currentUser.email)
+        ? currentUser.email.toLowerCase().trim()
+        : BOOTSTRAP_ADMIN_EMAIL;
+    return await authorizeGoogleWorkspacePopup(preferredHint);
   };
 
   const connectCloudAdminSession = async () => {
@@ -289,34 +298,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const result = await signInWithPopup(auth, provider);
       const googleEmail = (result.user.email || '').toLowerCase().trim();
 
-      // Check Super Admin
-      if (googleEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase().trim()) {
+      // Check Super Admin or Supreme Admin
+      const adminRole = getAdminRoleForEmail(googleEmail);
+      if (adminRole) {
+        const defaultName = adminRole === 'supreme' ? 'Supreme Administrator' : 'Super Administrator';
         const adminUser = {
           uid: result.user.uid,
-          email: BOOTSTRAP_ADMIN_EMAIL,
-          displayName: result.user.displayName || 'Super Administrator'
+          email: googleEmail,
+          displayName: result.user.displayName || defaultName
         };
         const adminData: AdminUser = {
           uid: result.user.uid,
-          email: BOOTSTRAP_ADMIN_EMAIL,
-          name: result.user.displayName || 'Super Administrator',
-          role: 'superadmin',
+          email: googleEmail,
+          name: result.user.displayName || defaultName,
+          role: adminRole,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
+
+        try {
+          await setDoc(doc(db, 'admins', result.user.uid), adminData, { merge: true });
+        } catch (e) {
+          console.warn('Admin doc sync note:', e);
+        }
 
         localStorage.setItem(
           SESSION_STORAGE_KEY,
           JSON.stringify({
             user: adminUser,
-            role: 'superadmin',
+            role: adminRole,
             adminProfile: adminData,
             caProfile: null
           })
         );
 
         setCurrentUser(adminUser);
-        setRole('superadmin');
+        setRole(adminRole);
         setAdminProfile(adminData);
         setCaProfile(null);
         return;
@@ -454,46 +471,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const lowerId = cleanId.toLowerCase();
       const upperId = cleanId.toUpperCase();
 
-      // 1. SUPER ADMIN CHECK
-      if (lowerId === BOOTSTRAP_ADMIN_EMAIL.toLowerCase().trim()) {
+      // 1. SUPER ADMIN / SUPREME ADMIN CHECK
+      const adminRole = getAdminRoleForEmail(lowerId);
+      if (adminRole) {
         if (pass.trim().length > 0) {
+          const defaultName = adminRole === 'supreme' ? 'Supreme Administrator' : 'Super Administrator';
+          const fallbackUid = adminRole === 'supreme' ? 'admin_ayush_supreme' : 'admin_ayush_superadmin';
+          let signedInUid = fallbackUid;
+
+          try {
+            const cred = await signInWithEmailAndPassword(auth, lowerId, pass);
+            if (cred.user?.uid) signedInUid = cred.user.uid;
+          } catch (e: any) {
+            console.error('[FirebaseAuth] Admin email/password sign-in errorCode:', e?.code || 'unknown', '| message:', e?.message);
+          }
+
           const adminUser = {
-            uid: 'admin_ayush_superadmin',
-            email: BOOTSTRAP_ADMIN_EMAIL.toLowerCase().trim(),
-            displayName: 'Super Administrator'
+            uid: signedInUid,
+            email: lowerId,
+            displayName: defaultName
           };
           const adminData: AdminUser = {
-            uid: adminUser.uid,
-            email: BOOTSTRAP_ADMIN_EMAIL.toLowerCase().trim(),
-            name: 'Super Administrator',
-            role: 'superadmin',
+            uid: signedInUid,
+            email: lowerId,
+            name: defaultName,
+            role: adminRole,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
           };
-
-          try {
-            await signInWithEmailAndPassword(auth, BOOTSTRAP_ADMIN_EMAIL.toLowerCase().trim(), pass);
-          } catch (e: any) {
-            console.error('[FirebaseAuth] Super Admin email/password sign-in errorCode:', e?.code || 'unknown', '| message:', e?.message);
-          }
 
           localStorage.setItem(
             SESSION_STORAGE_KEY,
             JSON.stringify({
               user: adminUser,
-              role: 'superadmin',
+              role: adminRole,
               adminProfile: adminData,
               caProfile: null
             })
           );
 
           setCurrentUser(adminUser);
-          setRole('superadmin');
+          setRole(adminRole);
           setAdminProfile(adminData);
           setCaProfile(null);
           return { success: true };
         } else {
-          return { success: false, error: 'Please enter a password for Super Admin.' };
+          return {
+            success: false,
+            error: `Please enter a password for ${adminRole === 'supreme' ? 'Supreme' : 'Super Admin'}.`
+          };
         }
       }
 

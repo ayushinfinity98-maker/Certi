@@ -7,6 +7,7 @@ import {
   PlaceholderRoleConfig
 } from '../types';
 import { logAuditEvent } from './dataService';
+import { isPrivilegedAdminEmail } from './googleWorkspaceAuth';
 
 export const DEFAULT_CERT_TEMPLATE_ID = 'tpl_gsap_participation_2026';
 export const DEFAULT_MAPPING_DOC_ID = 'default';
@@ -142,8 +143,8 @@ export async function getAllCertificateTemplates(): Promise<CertificateTemplateC
       return fromDb;
     }
 
-    // Seed initial templates ONLY when Firestore collection is completely empty and Super Admin is authenticated
-    const isAdminUser = auth.currentUser?.email?.toLowerCase().trim() === 'ayushinfinity98@gmail.com';
+    // Seed initial templates ONLY when Firestore collection is completely empty and Admin/Supreme is authenticated
+    const isAdminUser = isPrivilegedAdminEmail(auth.currentUser?.email);
     if (isAdminUser) {
       for (const tpl of DEFAULT_TEMPLATES) {
         await setDoc(doc(db, 'certificateTemplates', tpl.id), stripUndefinedDeep(tpl)).catch(() => {});

@@ -5,7 +5,11 @@ import { dispatchCertificateEmail } from '../services/emailService';
 import { getDoc, doc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
-import { MAIN_ADMIN_EMAIL } from '../services/googleWorkspaceAuth';
+import {
+  MAIN_ADMIN_EMAIL,
+  formatPrivilegedAdminEmails,
+  isPrivilegedAdminEmail
+} from '../services/googleWorkspaceAuth';
 
 interface SendEmailModalProps {
   isOpen: boolean;
@@ -22,7 +26,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
   ca,
   onSent
 }) => {
-  const { role, isAdminGmailConnected, connectAdminGmail } = useAuth();
+  const { role, currentUser, workspaceAuthorizedEmail, isAdminGmailConnected, connectAdminGmail } = useAuth();
   const [isSending, setIsSending] = useState(false);
   const [isConnectingGmail, setIsConnectingGmail] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
@@ -30,17 +34,23 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isAdminUser = role === 'superadmin' || role === 'admin';
+  const isAdminUser = role === 'superadmin' || role === 'supreme' || role === 'admin';
+  const activeSenderEmail =
+    workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
+      ? workspaceAuthorizedEmail
+      : currentUser?.email && isPrivilegedAdminEmail(currentUser.email)
+      ? currentUser.email.toLowerCase().trim()
+      : MAIN_ADMIN_EMAIL;
 
   const handleConnectAdminGmail = async () => {
     setIsConnectingGmail(true);
     setSendResult(null);
     try {
       const res = await connectAdminGmail();
-      if (res.email !== MAIN_ADMIN_EMAIL.toLowerCase()) {
+      if (!isPrivilegedAdminEmail(res.email)) {
         setSendResult({
           success: false,
-          message: `Signed in as ${res.email}, but emails must be sent from the main admin email (${MAIN_ADMIN_EMAIL}). Please select ${MAIN_ADMIN_EMAIL}.`
+          message: `Signed in as ${res.email}, but emails must be sent from an authorized admin email (${formatPrivilegedAdminEmails()}).`
         });
       }
     } catch (err: any) {
@@ -98,7 +108,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
       if (res.success) {
         setSendResult({
           success: true,
-          message: `Official certificate email sent from ${MAIN_ADMIN_EMAIL} to ${student.email} with verified PDF attached.`
+          message: `Official certificate email sent from ${activeSenderEmail} to ${student.email} with verified PDF attached.`
         });
         setConfirmSend(false);
         if (onSent) onSent();
@@ -106,7 +116,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
         setSendResult({
           success: false,
           queued: true,
-          message: res.error || `Queued for Super Admin (${MAIN_ADMIN_EMAIL}) Gmail dispatch.`
+          message: res.error || `Queued for Admin (${activeSenderEmail}) Gmail dispatch.`
         });
         setConfirmSend(false);
         if (onSent) onSent();
@@ -140,7 +150,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
                 Send Certificate Email
               </h3>
               <p className="text-xs text-gray-500">
-                Dispatched via Main Admin Gmail ({MAIN_ADMIN_EMAIL})
+                Dispatched via {role === 'supreme' ? 'Supreme' : 'Admin'} Gmail ({activeSenderEmail})
               </p>
             </div>
           </div>
@@ -186,12 +196,12 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
         {!isAdminGmailConnected ? (
           <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2">
             <p className="font-semibold">
-              Main Admin Gmail Authorization Needed ({MAIN_ADMIN_EMAIL})
+              Admin Gmail Authorization Needed ({activeSenderEmail})
             </p>
             <p className="text-[11px] text-amber-800 leading-relaxed">
               {isAdminUser
-                ? `Connect your Google account (${MAIN_ADMIN_EMAIL}) below so this browser can send the PDF certificate directly from your Gmail.`
-                : `Direct delivery uses the Main Admin's Gmail (${MAIN_ADMIN_EMAIL}). Sending without Admin authorization queues the email in the Admin Email Dispatch Queue.`}
+                ? `Connect your Google account (${activeSenderEmail}) below so this browser can send the PDF certificate directly from your Gmail.`
+                : `Direct delivery uses an authorized Admin Gmail (${formatPrivilegedAdminEmails()}). Sending without Admin authorization queues the email in the Admin Email Dispatch Queue.`}
             </p>
             {isAdminUser && (
               <button
@@ -201,7 +211,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
                 className="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold transition flex items-center space-x-1.5"
               >
                 <Chrome className="w-3.5 h-3.5 text-blue-600" />
-                <span>{isConnectingGmail ? 'Connecting...' : `Authorize Gmail (${MAIN_ADMIN_EMAIL})`}</span>
+                <span>{isConnectingGmail ? 'Connecting...' : `Authorize Gmail (${activeSenderEmail})`}</span>
               </button>
             )}
           </div>
@@ -209,7 +219,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
           <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-800 flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              Main Admin Gmail connected: <span className="font-mono font-bold">{MAIN_ADMIN_EMAIL}</span> ready for live PDF delivery.
+              Admin Gmail connected: <span className="font-mono font-bold">{activeSenderEmail}</span> ready for live PDF delivery.
             </span>
           </div>
         )}
@@ -219,7 +229,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900">
             <p className="font-bold">Confirm Email Delivery</p>
             <p className="text-[11px] mt-0.5">
-              Send the official PDF certificate to <span className="font-mono font-semibold">{student.email}</span> from <span className="font-mono font-semibold">{MAIN_ADMIN_EMAIL}</span>? Click "Confirm & Send Now" below to proceed.
+              Send the official PDF certificate to <span className="font-mono font-semibold">{student.email}</span> from <span className="font-mono font-semibold">{activeSenderEmail}</span>? Click "Confirm & Send Now" below to proceed.
             </p>
           </div>
         )}
@@ -259,7 +269,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
             PDF certificate is dynamically rendered with QR validation code and Ambassador signature.
           </p>
           <p>
-            Official Sender ID: <span className="font-mono text-gray-700 font-semibold">{MAIN_ADMIN_EMAIL}</span>
+            Official Sender ID: <span className="font-mono text-gray-700 font-semibold">{activeSenderEmail}</span>
           </p>
         </div>
 

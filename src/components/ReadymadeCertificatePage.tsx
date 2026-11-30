@@ -39,7 +39,8 @@ import { useAuth } from '../context/AuthContext';
 import {
   MAIN_ADMIN_EMAIL,
   authorizeGoogleWorkspacePopup,
-  getWorkspaceAuthToken
+  getWorkspaceAuthToken,
+  isPrivilegedAdminEmail
 } from '../services/googleWorkspaceAuth';
 import { DEFAULT_ISSUING_ORGANIZATION_URL, parseIssuingOrganization } from '../utils/linkedinOrg';
 import {
@@ -817,7 +818,13 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
             }`}
           >
             {isAdminGmailConnected
-              ? `Direct Gmail (${MAIN_ADMIN_EMAIL})`
+              ? `Direct Gmail (${
+                  workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
+                    ? workspaceAuthorizedEmail
+                    : isPrivilegedAdminEmail(actorEmail)
+                    ? actorEmail.toLowerCase().trim()
+                    : MAIN_ADMIN_EMAIL
+                })`
               : 'Queues for Admin Gmail'}
           </span>
         </div>

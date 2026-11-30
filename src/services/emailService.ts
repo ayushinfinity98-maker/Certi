@@ -6,9 +6,12 @@ import { handleFirestoreError, OperationType } from '../firebase/errors';
 import { sendEmailViaGmailApi } from './gmailService';
 import {
   MAIN_ADMIN_EMAIL,
+  getActiveAdminGmailEmail,
   getWorkspaceAuthToken,
   getWorkspaceAuthorizedEmail,
-  isAdminGmailAuthorized
+  isAdminGmailAuthorized,
+  isPrivilegedAdminEmail,
+  formatPrivilegedAdminEmails
 } from './googleWorkspaceAuth';
 
 export const DEFAULT_TEMPLATE_ID = 'default_certificate';
@@ -61,7 +64,7 @@ export async function getActiveEmailTemplate(): Promise<EmailTemplate> {
       return normalizeEmailTemplate(snap.data() as EmailTemplate);
     }
 
-    if (auth.currentUser?.email?.toLowerCase().trim() === MAIN_ADMIN_EMAIL.toLowerCase()) {
+    if (isPrivilegedAdminEmail(auth.currentUser?.email)) {
       await setDoc(templateRef, {
         ...INITIAL_EMAIL_TEMPLATE,
         updatedAt: new Date().toISOString()
@@ -273,8 +276,8 @@ export async function dispatchCertificateEmail(
 
     if (!token || !isAdminGmailAuthorized()) {
       const reason = !token
-        ? `Pending Super Admin Gmail (${MAIN_ADMIN_EMAIL}) authorization. Sign in as ${MAIN_ADMIN_EMAIL} via Google and dispatch from the Admin Email Queue.`
-        : `Signed-in Google account (${authorizedEmail}) does not match main admin email (${MAIN_ADMIN_EMAIL}). Please authorize with ${MAIN_ADMIN_EMAIL}.`;
+        ? `Pending Admin Gmail (${formatPrivilegedAdminEmails()}) authorization. Sign in as ${formatPrivilegedAdminEmails()} via Google and dispatch from the Admin Email Queue.`
+        : `Signed-in Google account (${authorizedEmail}) is not authorized to send official emails. Please authorize with ${formatPrivilegedAdminEmails()}.`;
 
       await updateDoc(logRef, {
         status: 'pending',
@@ -284,6 +287,8 @@ export async function dispatchCertificateEmail(
 
       return { success: false, queued: true, logId, error: reason };
     }
+
+    const activeSenderEmail = getActiveAdminGmailEmail();
 
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://google-student-ambassador-2026.web.app';
     const verificationUrl = `${origin}/verify/${cert.certificateId}`;
@@ -328,12 +333,12 @@ export async function dispatchCertificateEmail(
       fileLabel
     });
 
-    // Send real email via Main Admin Gmail API
+    // Send real email via authorized Admin / Supreme Gmail API
     await sendEmailViaGmailApi({
       to: student.email,
       toName: student.fullName,
       fromName: activeTemplate.senderName || 'Google Student Ambassador Program 2026',
-      fromEmail: MAIN_ADMIN_EMAIL,
+      fromEmail: activeSenderEmail,
       subject: rendered.subject,
       textBody: `${finalBody}\n\nVerify Online (Copy Certificate ID, Verification Link & View Verified On Date):\n${verificationUrl}\n\n---\n${rendered.footer}`,
       htmlBody,
@@ -377,14 +382,16 @@ export async function sendTestEmailViaGmail(params: {
 }): Promise<{ messageId: string }> {
   if (!isAdminGmailAuthorized()) {
     throw new Error(
-      `Please connect Main Admin Gmail (${MAIN_ADMIN_EMAIL}) with Google first before sending a test email.`
+      `Please connect Admin Gmail (${formatPrivilegedAdminEmails()}) with Google first before sending a test email.`
     );
   }
+
+  const activeSenderEmail = getActiveAdminGmailEmail();
 
   return await sendEmailViaGmailApi({
     to: params.to,
     fromName: params.senderName || 'Google Student Ambassador Program 2026',
-    fromEmail: MAIN_ADMIN_EMAIL,
+    fromEmail: activeSenderEmail,
     subject: `[TEST] ${params.subject}`,
     textBody: `${params.body}\n\n---\n${params.footer}`
   });

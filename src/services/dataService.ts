@@ -23,6 +23,7 @@ import { handleFirestoreError, OperationType } from '../firebase/errors';
 import { dispatchCertificateEmail } from './emailService';
 import { DEFAULT_ISSUING_ORGANIZATION_URL, parseIssuingOrganization } from '../utils/linkedinOrg';
 import { generateScriptSignatureDataUrl } from '../utils/signatureUtils';
+import { formatPrivilegedAdminEmails, isPrivilegedAdminEmail } from './googleWorkspaceAuth';
  
 // Storage cache keys for absolute persistence ("sara data save rhe")
 const KEY_STUDENTS = 'gsap_students_persistent_cache_v2';
@@ -439,8 +440,8 @@ export function subscribeToAllCampusAmbassadors(
         saveCache(KEY_CAS, fromDb);
         onUpdate(fromDb);
 
-        // Whenever Super Admin is authenticated in Firebase Auth, keep all Firestore CAs & caDirectory normalized
-        if (auth.currentUser?.email?.toLowerCase().trim() === 'ayushinfinity98@gmail.com') {
+        // Whenever Super Admin or Supreme is authenticated in Firebase Auth, keep all Firestore CAs & caDirectory normalized
+        if (isPrivilegedAdminEmail(auth.currentUser?.email)) {
           void syncCasToCloud(fromDb, []).catch(() => {});
         }
       },
@@ -653,8 +654,8 @@ export async function deleteStudentsBulkByAdmin(
 ): Promise<void> {
   if (students.length === 0) return;
 
-  if (!auth.currentUser || auth.currentUser.email?.toLowerCase().trim() !== 'ayushinfinity98@gmail.com') {
-    throw new Error('Please connect your Super Admin Google session (ayushinfinity98@gmail.com) first so Firestore allows deleting student records.');
+  if (!auth.currentUser || !isPrivilegedAdminEmail(auth.currentUser.email)) {
+    throw new Error(`Please connect your Admin Google session (${formatPrivilegedAdminEmails()}) first so Firestore allows deleting student records.`);
   }
 
   const deleteCertificate = Boolean(options?.deleteCertificate);
@@ -1326,8 +1327,8 @@ async function syncCasToCloud(fromDb: CampusAmbassador[], cached: CampusAmbassad
 }
 
 export async function syncAllCasToCloud(): Promise<{ syncedCount: number }> {
-  if (!auth.currentUser || auth.currentUser.email?.toLowerCase().trim() !== 'ayushinfinity98@gmail.com') {
-    throw new Error('Please connect your Super Admin Google session (ayushinfinity98@gmail.com) first so Firestore allows cloud sync.');
+  if (!auth.currentUser || !isPrivilegedAdminEmail(auth.currentUser.email)) {
+    throw new Error(`Please connect your Admin Google session (${formatPrivilegedAdminEmails()}) first so Firestore allows cloud sync.`);
   }
   lastCloudSyncAt = 0;
   const deletedUids = getDeletedCaUidSet();
@@ -1440,8 +1441,8 @@ export async function getAllCampusAmbassadors(): Promise<CampusAmbassador[]> {
       .filter(c => !deletedUids.has(c.uid));
     saveCache(KEY_CAS, fromDb);
 
-    // If Super Admin is signed in, lazily keep caDirectory synced for existing CAs
-    if (auth.currentUser?.email?.toLowerCase().trim() === 'ayushinfinity98@gmail.com') {
+    // If Super Admin or Supreme is signed in, lazily keep caDirectory synced for existing CAs
+    if (isPrivilegedAdminEmail(auth.currentUser?.email)) {
       void Promise.all(fromDb.map(ca => writeCaDirectoryEntries(ca))).catch(() => {});
     }
 
@@ -1807,8 +1808,8 @@ export async function deleteCampusAmbassador(
   adminEmail: string,
   options?: { deleteAssociatedRecords?: boolean }
 ): Promise<void> {
-  if (!auth.currentUser || auth.currentUser.email?.toLowerCase().trim() !== 'ayushinfinity98@gmail.com') {
-    throw new Error('Please connect your Super Admin Google session (ayushinfinity98@gmail.com) first so Firestore allows deleting CA accounts.');
+  if (!auth.currentUser || !isPrivilegedAdminEmail(auth.currentUser.email)) {
+    throw new Error(`Please connect your Admin Google session (${formatPrivilegedAdminEmails()}) first so Firestore allows deleting CA accounts.`);
   }
 
   const deleteAssociatedRecords = Boolean(options?.deleteAssociatedRecords);

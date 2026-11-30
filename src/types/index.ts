@@ -1,11 +1,11 @@
-export type UserRole = 'superadmin' | 'admin' | 'ca';
+export type UserRole = 'superadmin' | 'supreme' | 'admin' | 'ca';
 export type CaTierRole = 'ca' | 'main_ca';
 
 export interface AdminUser {
   uid: string;
   email: string;
   name: string;
-  role: 'superadmin' | 'admin';
+  role: 'superadmin' | 'supreme' | 'admin';
   createdAt?: string;
   updatedAt?: string;
 }
@@ -116,7 +116,7 @@ export interface AuditLog {
   id: string;
   actorUid: string;
   actorEmail?: string;
-  actorRole: 'admin' | 'ca' | 'system';
+  actorRole: 'admin' | 'supreme' | 'ca' | 'system';
   action: string;
   details: string;
   targetId?: string;

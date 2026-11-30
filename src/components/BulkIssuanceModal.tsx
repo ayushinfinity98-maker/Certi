@@ -4,7 +4,7 @@ import { Award, Mail, CheckCircle2, AlertCircle, RefreshCw, X, ShieldCheck } fro
 import { Student, CampusAmbassador } from '../types';
 import { issueCertificateForStudent } from '../services/dataService';
 import { useAuth } from '../context/AuthContext';
-import { MAIN_ADMIN_EMAIL } from '../services/googleWorkspaceAuth';
+import { MAIN_ADMIN_EMAIL, isPrivilegedAdminEmail } from '../services/googleWorkspaceAuth';
 
 interface BulkIssuanceModalProps {
   students: Student[];
@@ -23,7 +23,13 @@ export const BulkIssuanceModal: React.FC<BulkIssuanceModalProps> = ({
   onClose,
   onCompleted
 }) => {
-  const { isAdminGmailConnected } = useAuth();
+  const { isAdminGmailConnected, workspaceAuthorizedEmail, currentUser } = useAuth();
+  const activeSenderEmail =
+    workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
+      ? workspaceAuthorizedEmail
+      : currentUser?.email && isPrivilegedAdminEmail(currentUser.email)
+      ? currentUser.email.toLowerCase().trim()
+      : MAIN_ADMIN_EMAIL;
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [results, setResults] = useState<Array<{
@@ -152,8 +158,8 @@ export const BulkIssuanceModal: React.FC<BulkIssuanceModalProps> = ({
               <li>Have their certificate stamped with your authorized signature</li>
               <li>
                 {isAdminGmailConnected
-                  ? `Receive an official email sent directly from ${MAIN_ADMIN_EMAIL} with PDF attached`
-                  : `Be queued for official PDF email dispatch from ${MAIN_ADMIN_EMAIL} (Admin Gmail authorization needed to send immediately)`}
+                  ? `Receive an official email sent directly from ${activeSenderEmail} with PDF attached`
+                  : `Be queued for official PDF email dispatch from ${activeSenderEmail} (Admin Gmail authorization needed to send immediately)`}
               </li>
             </ul>
           </div>

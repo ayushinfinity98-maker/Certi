@@ -2,6 +2,26 @@ import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../firebase/config';
 
 export const MAIN_ADMIN_EMAIL = 'ayushinfinity98@gmail.com';
+export const SUPREME_ADMIN_EMAIL = 'ayushriva123@gmail.com';
+export const PRIVILEGED_ADMIN_EMAILS = [MAIN_ADMIN_EMAIL, SUPREME_ADMIN_EMAIL] as const;
+
+export function isPrivilegedAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const norm = email.toLowerCase().trim();
+  return PRIVILEGED_ADMIN_EMAILS.some(allowed => allowed.toLowerCase() === norm);
+}
+
+export function getAdminRoleForEmail(email?: string | null): 'superadmin' | 'supreme' | null {
+  if (!email) return null;
+  const norm = email.toLowerCase().trim();
+  if (norm === MAIN_ADMIN_EMAIL.toLowerCase()) return 'superadmin';
+  if (norm === SUPREME_ADMIN_EMAIL.toLowerCase()) return 'supreme';
+  return null;
+}
+
+export function formatPrivilegedAdminEmails(): string {
+  return `${MAIN_ADMIN_EMAIL} or ${SUPREME_ADMIN_EMAIL}`;
+}
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
@@ -67,10 +87,18 @@ export function getWorkspaceAuthorizedEmail(): string | null {
   return getWorkspaceAuthToken() ? inMemoryAuthorizedEmail : null;
 }
 
+export function getActiveAdminGmailEmail(): string {
+  const authorized = getWorkspaceAuthorizedEmail();
+  if (authorized && isPrivilegedAdminEmail(authorized)) {
+    return authorized;
+  }
+  return MAIN_ADMIN_EMAIL;
+}
+
 export function isAdminGmailAuthorized(): boolean {
   const token = getWorkspaceAuthToken();
   const email = getWorkspaceAuthorizedEmail();
-  return Boolean(token && email === MAIN_ADMIN_EMAIL.toLowerCase());
+  return Boolean(token && isPrivilegedAdminEmail(email));
 }
 
 /**

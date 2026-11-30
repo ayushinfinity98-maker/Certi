@@ -38,8 +38,13 @@ import { downloadCertificatePdf } from '../utils/certificatePdf';
 import { useAuth } from '../context/AuthContext';
 import {
   MAIN_ADMIN_EMAIL,
+  WorkspaceRedirectStartedError,
   authorizeGoogleWorkspacePopup,
+  authorizeGoogleWorkspaceRedirect,
   getWorkspaceAuthToken,
+  isInAppBrowser,
+  isInsideIframe,
+  isMobileBrowser,
   isPrivilegedAdminEmail
 } from '../services/googleWorkspaceAuth';
 import { DEFAULT_ISSUING_ORGANIZATION_URL, parseIssuingOrganization } from '../utils/linkedinOrg';
@@ -156,9 +161,15 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
   canSendEmails = true,
   canIssueCertificates = true
 }) => {
-  const { isAdminGmailConnected, workspaceAuthorizedEmail, connectAdminGmail } = useAuth();
+  const {
+    isAdminGmailConnected,
+    workspaceAuthorizedEmail,
+    connectAdminGmail,
+    connectAdminGmailRedirect
+  } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const hasAutoLoadedAfterRedirectRef = useRef(false);
 
   // Form states
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
@@ -303,8 +314,11 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
     try {
       const authRes =
         actorRole === 'admin'
-          ? await connectAdminGmail()
-          : await authorizeGoogleWorkspacePopup(actorEmail || undefined);
+          ? await connectAdminGmail('readymade')
+          : await authorizeGoogleWorkspacePopup(actorEmail || undefined, {
+              allowRedirectFallback: true,
+              returnTab: 'readymade'
+            });
       setWorkspaceFeedback(`Connected Google Workspace (${authRes.email})`);
       return authRes.accessToken;
     } finally {
@@ -331,12 +345,67 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
         setDriveFolderFiles(folderRes.value);
       }
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setWorkspaceFeedback('Redirecting to Google for mobile authentication...');
+        return;
+      }
       setErrorMsg(err?.message || 'Google Workspace authorization was cancelled or failed.');
     } finally {
       setIsLoadingSpreadsheets(false);
       setIsLoadingDriveFolder(false);
     }
   };
+
+  const handleConnectWorkspaceRedirect = async () => {
+    setErrorMsg(null);
+    setWorkspaceFeedback(null);
+    setIsConnectingWorkspace(true);
+    try {
+      if (actorRole === 'admin') {
+        await connectAdminGmailRedirect('readymade');
+      } else {
+        await authorizeGoogleWorkspaceRedirect(actorEmail || undefined, 'readymade');
+      }
+    } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        return;
+      }
+      setErrorMsg(err?.message || 'Could not start mobile Google redirect.');
+      setIsConnectingWorkspace(false);
+    }
+  };
+
+  // Auto-load Sheets & Drive folder when returning from mobile OAuth redirect with a live token
+  useEffect(() => {
+    const token = getWorkspaceAuthToken();
+    if (!token || hasAutoLoadedAfterRedirectRef.current) return;
+    if (availableSpreadsheets.length > 0 || driveFolderFiles.length > 0) return;
+
+    hasAutoLoadedAfterRedirectRef.current = true;
+    setIsLoadingSpreadsheets(true);
+    setIsLoadingDriveFolder(true);
+    Promise.allSettled([
+      listSpreadsheetsInDrive(token),
+      listDriveFolderFiles(driveFolderUrl, token)
+    ])
+      .then(([sheetsRes, folderRes]) => {
+        const sheetsCount = sheetsRes.status === 'fulfilled' ? sheetsRes.value.length : 0;
+        const folderCount = folderRes.status === 'fulfilled' ? folderRes.value.length : 0;
+        if (sheetsRes.status === 'fulfilled') {
+          setAvailableSpreadsheets(sheetsRes.value);
+        }
+        if (folderRes.status === 'fulfilled') {
+          setDriveFolderFiles(folderRes.value);
+        }
+        setWorkspaceFeedback(
+          `Connected Google Workspace (${workspaceAuthorizedEmail || 'Active'}) • Loaded ${sheetsCount} Sheet(s) & ${folderCount} Drive item(s).`
+        );
+      })
+      .finally(() => {
+        setIsLoadingSpreadsheets(false);
+        setIsLoadingDriveFolder(false);
+      });
+  }, [workspaceAuthorizedEmail, isAdminGmailConnected]);
 
   /**
    * Generates the exact deliverable (single-page PDF, full PDF, or high-res JPG)
@@ -521,6 +590,10 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
       setDriveFolderFiles(files);
       setWorkspaceFeedback(`Loaded ${files.length} item${files.length === 1 ? '' : 's'} from Google Drive folder.`);
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setWorkspaceFeedback('Redirecting to Google for mobile authentication...');
+        return;
+      }
       setErrorMsg(err?.message || 'Could not load files from Google Drive folder.');
     } finally {
       setIsLoadingDriveFolder(false);
@@ -553,6 +626,10 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
       }
       setWorkspaceFeedback(`Imported "${downloaded.fileName}" from Google Drive.`);
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setWorkspaceFeedback('Redirecting to Google for mobile authentication...');
+        return;
+      }
       setErrorMsg(err?.message || 'Could not import certificate from Google Drive.');
     } finally {
       setIsImportingDriveFile(false);
@@ -570,6 +647,10 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
       setAvailableSpreadsheets(list);
       setWorkspaceFeedback(`Found ${list.length} Google Sheet${list.length === 1 ? '' : 's'} in your Drive.`);
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setWorkspaceFeedback('Redirecting to Google for mobile authentication...');
+        return;
+      }
       setErrorMsg(err?.message || 'Could not list Google Sheets from Drive.');
     } finally {
       setIsLoadingSpreadsheets(false);
@@ -609,6 +690,10 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
       setActiveSheetRowIndex(null);
       setWorkspaceFeedback(`Synced ${rows.length} rows from "${meta.title}" (${tabToRead}).`);
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setWorkspaceFeedback('Redirecting to Google for mobile authentication...');
+        return;
+      }
       setErrorMsg(err?.message || 'Could not sync Google Sheet.');
     } finally {
       setIsSyncingSheet(false);
@@ -810,6 +895,17 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
             </span>
           </button>
 
+          {!activeToken && isMobileBrowser() && !isInsideIframe() && (
+            <button
+              type="button"
+              onClick={handleConnectWorkspaceRedirect}
+              disabled={isConnectingWorkspace}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition disabled:opacity-50"
+            >
+              Mobile Redirect Connect
+            </button>
+          )}
+
           <span
             className={`px-3 py-2 rounded-xl text-[11px] font-bold border ${
               isAdminGmailConnected
@@ -829,6 +925,23 @@ export const ReadymadeCertificatePage: React.FC<ReadymadeCertificatePageProps> =
           </span>
         </div>
       </div>
+
+      {isInAppBrowser() && (
+        <div className="p-3.5 rounded-2xl border bg-amber-50 border-amber-300 text-xs text-amber-950 flex items-center justify-between flex-wrap gap-3">
+          <span>
+            Google blocks Drive &amp; Sheets OAuth inside WhatsApp, Instagram, or in-app browsers. Please open this page in Chrome or Safari.
+          </span>
+          {typeof window !== 'undefined' && (
+            <button
+              type="button"
+              onClick={() => copyText('appLink', window.location.href)}
+              className="px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 rounded-xl text-[11px] font-bold text-amber-900 transition shrink-0"
+            >
+              {copiedKey === 'appLink' ? 'Link Copied!' : 'Copy App Link'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Google Sheets Sync & Google Drive Folder Import Panel */}
       <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">

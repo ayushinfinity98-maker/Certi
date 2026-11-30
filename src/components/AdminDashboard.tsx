@@ -64,7 +64,12 @@ import { useAuth } from '../context/AuthContext';
 import { retryEmailDispatch } from '../services/emailService';
 import {
   MAIN_ADMIN_EMAIL,
+  WorkspaceRedirectStartedError,
+  consumePendingAdminTab,
   formatPrivilegedAdminEmails,
+  isInAppBrowser,
+  isInsideIframe,
+  isMobileBrowser,
   isPrivilegedAdminEmail
 } from '../services/googleWorkspaceAuth';
 
@@ -73,8 +78,21 @@ interface AdminDashboardProps {
   adminEmail: string;
 }
 
+type AdminTab = 'cas' | 'students' | 'designer' | 'readymade' | 'forms_roles' | 'templates' | 'certificates' | 'audit';
+const VALID_ADMIN_TABS: readonly AdminTab[] = ['cas', 'students', 'designer', 'readymade', 'forms_roles', 'templates', 'certificates', 'audit'];
+
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminEmail }) => {
-  const { role, workspaceAuthorizedEmail, isAdminGmailConnected, connectAdminGmail, isCloudAuthenticated, connectCloudAdminSession } = useAuth();
+  const {
+    role,
+    workspaceAuthorizedEmail,
+    isAdminGmailConnected,
+    connectAdminGmail,
+    connectAdminGmailRedirect,
+    workspaceRedirectNotice,
+    clearWorkspaceRedirectNotice,
+    isCloudAuthenticated,
+    connectCloudAdminSession
+  } = useAuth();
   const activeSenderEmail =
     workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
       ? workspaceAuthorizedEmail
@@ -84,7 +102,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
   const adminRoleLabel = role === 'supreme' ? 'Supreme Admin' : 'Super Admin';
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'cas' | 'students' | 'designer' | 'readymade' | 'forms_roles' | 'templates' | 'certificates' | 'audit'>('cas');
+  const [copiedAppLink, setCopiedAppLink] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    const restored = consumePendingAdminTab();
+    if (restored && (VALID_ADMIN_TABS as readonly string[]).includes(restored)) {
+      return restored as AdminTab;
+    }
+    return 'cas';
+  });
   const [cas, setCas] = useState<CampusAmbassador[]>([]);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [studentsLoaded, setStudentsLoaded] = useState(false);
@@ -342,7 +367,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
     setIsConnectingGmail(true);
     setDispatchNotice(null);
     try {
-      const res = await connectAdminGmail();
+      const res = await connectAdminGmail(activeTab);
       if (isPrivilegedAdminEmail(res.email)) {
         setDispatchNotice({
           type: 'success',
@@ -355,12 +380,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
         });
       }
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setCloudSyncNotice('Redirecting to Google for mobile authentication...');
+        return;
+      }
       setDispatchNotice({
         type: 'error',
         message: err.message || 'Could not authorize Google account.'
       });
     } finally {
       setIsConnectingGmail(false);
+    }
+  };
+
+  const handleConnectAdminGmailRedirect = async () => {
+    setIsConnectingGmail(true);
+    setDispatchNotice(null);
+    try {
+      await connectAdminGmailRedirect(activeTab);
+    } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        return;
+      }
+      setDispatchNotice({
+        type: 'error',
+        message: err.message || 'Could not start mobile Google redirect.'
+      });
+      setIsConnectingGmail(false);
+    }
+  };
+
+  const handleCopyCurrentUrl = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedAppLink(true);
+      setTimeout(() => setCopiedAppLink(false), 2200);
+    } catch {
+      // ignore clipboard error
     }
   };
 
@@ -583,7 +640,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
             </span>
           </div>
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center flex-wrap gap-2">
           {isCloudAuthenticated && (
             <button
               type="button"
@@ -605,18 +662,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
             </button>
           )}
           {!isAdminGmailConnected && (
-            <button
-              type="button"
-              onClick={handleConnectAdminGmail}
-              disabled={isConnectingGmail}
-              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center space-x-1.5 disabled:opacity-50"
-            >
-              <Chrome className="w-3.5 h-3.5" />
-              <span>{isConnectingGmail ? 'Connecting...' : 'Authorize Admin Gmail & Slides'}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleConnectAdminGmail}
+                disabled={isConnectingGmail}
+                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center space-x-1.5 disabled:opacity-50"
+              >
+                <Chrome className="w-3.5 h-3.5" />
+                <span>{isConnectingGmail ? 'Connecting...' : 'Authorize Admin Gmail & Slides'}</span>
+              </button>
+              {isMobileBrowser() && !isInsideIframe() && (
+                <button
+                  type="button"
+                  onClick={handleConnectAdminGmailRedirect}
+                  disabled={isConnectingGmail}
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50"
+                >
+                  Mobile Redirect Auth
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
+
+      {isInAppBrowser() && (
+        <div className="p-3.5 rounded-2xl border bg-amber-50 border-amber-300 text-xs text-amber-950 flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-start space-x-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+            <span>
+              Google blocks sign-in &amp; Sheets/Gmail auth inside WhatsApp, Instagram, or Facebook in-app browsers. Please open this page in Chrome or Safari.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyCurrentUrl}
+            className="px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 rounded-xl text-[11px] font-bold text-amber-900 transition shrink-0"
+          >
+            {copiedAppLink ? 'Link Copied!' : 'Copy App Link'}
+          </button>
+        </div>
+      )}
+
+      {workspaceRedirectNotice && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+            workspaceRedirectNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-red-50 border-red-200 text-red-900'
+          }`}
+        >
+          <span>{workspaceRedirectNotice.message}</span>
+          <button
+            type="button"
+            onClick={clearWorkspaceRedirectNotice}
+            className="font-bold ml-3 opacity-75 hover:opacity-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       
       {/* Metrics Banner */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">

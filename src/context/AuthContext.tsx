@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { 
   User, 
   signInWithPopup, 
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider, 
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -31,11 +33,22 @@ import {
   MAIN_ADMIN_EMAIL,
   SUPREME_ADMIN_EMAIL,
   authorizeGoogleWorkspacePopup,
+  authorizeGoogleWorkspaceRedirect,
   clearWorkspaceAuthToken,
+  consumePendingOAuthFlow,
+  formatMobileOAuthError,
+  formatPrivilegedAdminEmails,
   getAdminRoleForEmail,
+  getWorkspaceAuthToken,
   getWorkspaceAuthorizedEmail,
   isAdminGmailAuthorized,
+  isInAppBrowser,
+  isInsideIframe,
   isPrivilegedAdminEmail,
+  isWorkspaceAuthFlowActive,
+  savePendingOAuthFlow,
+  setWorkspaceAuthToken,
+  shouldFallbackToRedirect,
   subscribeWorkspaceAuth
 } from '../services/googleWorkspaceAuth';
 
@@ -50,13 +63,17 @@ interface AuthContextType {
   adminProfile: AdminUser | null;
   isLoading: boolean;
   authError: string | null;
+  workspaceRedirectNotice: { type: 'success' | 'error'; message: string } | null;
+  clearWorkspaceRedirectNotice: () => void;
   isFirestoreConnected: boolean;
   isCloudAuthenticated: boolean;
   isAdminGmailConnected: boolean;
   workspaceAuthorizedEmail: string | null;
-  connectAdminGmail: () => Promise<{ accessToken: string; email: string }>;
+  connectAdminGmail: (returnTab?: string) => Promise<{ accessToken: string; email: string }>;
+  connectAdminGmailRedirect: (returnTab?: string) => Promise<void>;
   connectCloudAdminSession: () => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  loginWithGoogleRedirect: () => Promise<void>;
   loginWithCredentials: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
   loginDirectSuperAdmin: () => void;
   logout: () => Promise<void>;
@@ -85,11 +102,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [adminProfile, setAdminProfile] = useState<AdminUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [workspaceRedirectNotice, setWorkspaceRedirectNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isFirestoreConnected, setIsFirestoreConnected] = useState<boolean>(true);
   const [isCloudAuthenticated, setIsCloudAuthenticated] = useState<boolean>(Boolean(auth.currentUser));
   const [isAdminGmailConnected, setIsAdminGmailConnected] = useState<boolean>(isAdminGmailAuthorized());
   const [workspaceAuthorizedEmail, setWorkspaceAuthorizedEmail] = useState<string | null>(getWorkspaceAuthorizedEmail());
   const isManualAuthInProgressRef = useRef<boolean>(false);
+
+  const clearWorkspaceRedirectNotice = () => setWorkspaceRedirectNotice(null);
 
   useEffect(() => {
     const unsub = subscribeWorkspaceAuth(() => {
@@ -106,7 +126,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  const loadUserProfile = async (user: any) => {
+  const loadUserProfile = async (
+    user: any,
+    options?: { preserveExistingSessionOnNotRegistered?: boolean }
+  ) => {
     try {
       setAuthError(null);
       const emailLower = (user.email || '').toLowerCase().trim();
@@ -130,6 +153,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('Admin doc sync note:', e);
         }
 
+        localStorage.setItem(
+          SESSION_STORAGE_KEY,
+          JSON.stringify({
+            user: {
+              uid: user.uid,
+              email: emailLower,
+              displayName: user.displayName || defaultName
+            },
+            role: adminRole,
+            adminProfile: adminData,
+            caProfile: null
+          })
+        );
+
         setRole(adminRole);
         setAdminProfile(adminData);
         setCaProfile(null);
@@ -145,6 +182,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           '| message:',
           lookupRes.errorMessage
         );
+        if (options?.preserveExistingSessionOnNotRegistered) return;
         setAuthError(formatAuthLookupError({ code: lookupRes.errorCode, message: lookupRes.errorMessage }));
         setRole(null);
         setCaProfile(null);
@@ -158,6 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           '| message:',
           lookupRes.errorMessage
         );
+        if (options?.preserveExistingSessionOnNotRegistered) return;
         setAuthError(formatAuthLookupError({ code: lookupRes.errorCode, message: lookupRes.errorMessage }));
         setRole(null);
         setCaProfile(null);
@@ -206,6 +245,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // If user already has an active Admin/CA session and only authorized Drive/Sheets with another Google account, preserve session!
+      if (options?.preserveExistingSessionOnNotRegistered) {
+        return;
+      }
+
       // Empty snapshots: explicitly treat as not registered
       setAuthError(formatEmptyLookupReason(emailLower));
       setRole(null);
@@ -218,14 +262,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Restore session from localStorage or Firebase Auth
+  // Restore session from localStorage, handle mobile Google redirect result, and listen to Firebase Auth
   useEffect(() => {
+    let isMounted = true;
+    let hasSavedSession = false;
+
     // 1. Check localStorage session first for instant UI response
     try {
       const savedSessionStr = localStorage.getItem(SESSION_STORAGE_KEY);
       if (savedSessionStr) {
         const sess = JSON.parse(savedSessionStr);
         if (sess && sess.role) {
+          hasSavedSession = true;
           setCurrentUser(sess.user);
           setRole(sess.role);
           setCaProfile(sess.caProfile || null);
@@ -237,16 +285,80 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('Session parse note:', e);
     }
 
-    // 2. Listen to Firebase Auth state
+    // 2. Resolve any pending mobile signInWithRedirect OAuth result BEFORE onAuthStateChanged settles
+    let redirectHandledUid: string | null = null;
+    const redirectPromise = (async () => {
+      const pendingFlow = consumePendingOAuthFlow();
+      try {
+        const redirectRes = await getRedirectResult(auth);
+        if (!redirectRes || !isMounted) return;
+
+        redirectHandledUid = redirectRes.user?.uid || null;
+        const credential = GoogleAuthProvider.credentialFromResult(redirectRes);
+        const redirectEmail = (redirectRes.user?.email || '').toLowerCase().trim();
+
+        if (credential?.accessToken) {
+          setWorkspaceAuthToken(credential.accessToken, redirectEmail);
+          setWorkspaceRedirectNotice({
+            type: 'success',
+            message: isPrivilegedAdminEmail(redirectEmail)
+              ? `Google Workspace & Gmail (${redirectEmail}) connected! Ready to sync Sheets, Drive & send emails.`
+              : `Google Drive & Sheets connected as ${redirectEmail}. (Official Gmail dispatch requires ${formatPrivilegedAdminEmails()}.)`
+          });
+        } else if (pendingFlow?.mode === 'workspace') {
+          setWorkspaceRedirectNotice({
+            type: 'error',
+            message: 'Google sign-in returned without Workspace access permission. Please allow Gmail, Drive & Sheets access.'
+          });
+        }
+
+        if (pendingFlow?.mode === 'workspace' && hasSavedSession) {
+          // Only switch role/user if they signed in with a privileged admin or registered CA account; otherwise preserve session
+          await loadUserProfile(redirectRes.user, { preserveExistingSessionOnNotRegistered: true });
+          const adminRole = getAdminRoleForEmail(redirectEmail);
+          if (adminRole) {
+            setCurrentUser(redirectRes.user);
+          }
+        } else {
+          setCurrentUser(redirectRes.user);
+          await loadUserProfile(redirectRes.user);
+        }
+      } catch (err: any) {
+        console.error('[FirebaseAuth] getRedirectResult error:', err);
+        if (!isMounted) return;
+        const friendly = formatMobileOAuthError(err);
+        if (pendingFlow?.mode === 'workspace') {
+          setWorkspaceRedirectNotice({ type: 'error', message: friendly });
+        } else if (pendingFlow?.mode === 'login') {
+          setAuthError(friendly);
+        }
+      }
+    })();
+
+    // 3. Listen to Firebase Auth state
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      await redirectPromise;
+      if (!isMounted) return;
+
       setIsCloudAuthenticated(Boolean(user));
-      if (isManualAuthInProgressRef.current) {
+      if (isManualAuthInProgressRef.current || isWorkspaceAuthFlowActive()) {
         return;
       }
       if (user) {
-        setCurrentUser(user);
+        if (redirectHandledUid && user.uid === redirectHandledUid) {
+          setIsLoading(false);
+          return;
+        }
+        const savedStr = localStorage.getItem(SESSION_STORAGE_KEY);
+        const hasSessionNow = Boolean(savedStr);
+        const hasTokenNow = Boolean(getWorkspaceAuthToken());
+        if (!hasSessionNow || !hasTokenNow) {
+          setCurrentUser(user);
+        }
         try {
-          await loadUserProfile(user);
+          await loadUserProfile(user, {
+            preserveExistingSessionOnNotRegistered: hasSessionNow && hasTokenNow
+          });
         } catch (e) {
           console.error('Failed loading profile for user', e);
         }
@@ -263,15 +375,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, []);
 
-  const connectAdminGmail = async () => {
-    const preferredHint =
-      currentUser?.email && isPrivilegedAdminEmail(currentUser.email)
-        ? currentUser.email.toLowerCase().trim()
-        : BOOTSTRAP_ADMIN_EMAIL;
-    return await authorizeGoogleWorkspacePopup(preferredHint);
+  const getPreferredAdminLoginHint = () =>
+    currentUser?.email && isPrivilegedAdminEmail(currentUser.email)
+      ? currentUser.email.toLowerCase().trim()
+      : BOOTSTRAP_ADMIN_EMAIL;
+
+  const connectAdminGmail = async (returnTab?: string) => {
+    return await authorizeGoogleWorkspacePopup(getPreferredAdminLoginHint(), {
+      allowRedirectFallback: true,
+      returnTab
+    });
+  };
+
+  const connectAdminGmailRedirect = async (returnTab?: string) => {
+    await authorizeGoogleWorkspaceRedirect(getPreferredAdminLoginHint(), returnTab);
   };
 
   const connectCloudAdminSession = async () => {
@@ -283,12 +406,143 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const applyGoogleSignInResult = async (result: any) => {
+    const googleEmail = (result.user.email || '').toLowerCase().trim();
+
+    // Check Super Admin or Supreme Admin
+    const adminRole = getAdminRoleForEmail(googleEmail);
+    if (adminRole) {
+      const defaultName = adminRole === 'supreme' ? 'Supreme Administrator' : 'Super Administrator';
+      const adminUser = {
+        uid: result.user.uid,
+        email: googleEmail,
+        displayName: result.user.displayName || defaultName
+      };
+      const adminData: AdminUser = {
+        uid: result.user.uid,
+        email: googleEmail,
+        name: result.user.displayName || defaultName,
+        role: adminRole,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        await setDoc(doc(db, 'admins', result.user.uid), adminData, { merge: true });
+      } catch (e) {
+        console.warn('Admin doc sync note:', e);
+      }
+
+      localStorage.setItem(
+        SESSION_STORAGE_KEY,
+        JSON.stringify({
+          user: adminUser,
+          role: adminRole,
+          adminProfile: adminData,
+          caProfile: null
+        })
+      );
+
+      setCurrentUser(adminUser);
+      setRole(adminRole);
+      setAdminProfile(adminData);
+      setCaProfile(null);
+      return;
+    }
+
+    // Check Campus Ambassadors via precise non-recursive lookup
+    const lookupRes = await lookupCampusAmbassadorByEmail(googleEmail);
+    if (lookupRes.status === 'permission_denied' || lookupRes.status === 'error') {
+      console.error(
+        '[FirebaseAuth/Firestore] Google Sign-in CA lookup failed - errorCode:',
+        lookupRes.errorCode,
+        '| message:',
+        lookupRes.errorMessage
+      );
+      setAuthError(formatAuthLookupError({ code: lookupRes.errorCode, message: lookupRes.errorMessage }));
+      setCurrentUser(result.user);
+      setRole(null);
+      setCaProfile(null);
+      setAdminProfile(null);
+      return;
+    }
+
+    if (lookupRes.status === 'found') {
+      const matchedCA = lookupRes.ca;
+      if (matchedCA.allowGoogleLogin === false) {
+        await signOut(auth).catch(() => {});
+        throw new Error('Google Sign-in is not enabled for this Ambassador account. Please log in using your CA ID/Email and Password.');
+      }
+      if (matchedCA.status === 'suspended') {
+        await signOut(auth).catch(() => {});
+        throw new Error('Your Campus Ambassador account is suspended by the Super Administrator.');
+      }
+      if (matchedCA.status === 'deactivated') {
+        await signOut(auth).catch(() => {});
+        throw new Error('Your Campus Ambassador account is currently deactivated.');
+      }
+
+      const caUser = {
+        uid: result.user.uid || matchedCA.uid,
+        email: (matchedCA.email || googleEmail).toLowerCase().trim(),
+        displayName: matchedCA.name
+      };
+
+      localStorage.setItem(
+        SESSION_STORAGE_KEY,
+        JSON.stringify({
+          user: caUser,
+          role: 'ca',
+          caProfile: matchedCA,
+          adminProfile: null
+        })
+      );
+
+      setCurrentUser(caUser);
+      setRole('ca');
+      setCaProfile(matchedCA);
+      setAdminProfile(null);
+      return;
+    }
+
+    // Empty snapshots: explicitly surface not registered reason
+    console.warn('[FirebaseAuth/Firestore] Google account not registered as CA:', googleEmail);
+    setAuthError(formatEmptyLookupReason(googleEmail));
+    setCurrentUser(result.user);
+    setRole(null);
+    setCaProfile(null);
+    setAdminProfile(null);
+  };
+
+  const loginWithGoogleRedirect = async () => {
+    if (isInAppBrowser()) {
+      throw new Error(
+        'Google blocks sign-in inside WhatsApp, Instagram, or other in-app browsers. Please open this URL directly in Chrome or Safari.'
+      );
+    }
+    if (isInsideIframe()) {
+      throw new Error('Mobile Redirect login must be used directly in a browser tab.');
+    }
+    setIsLoading(true);
+    setAuthError(null);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    savePendingOAuthFlow({ mode: 'login', startedAt: Date.now() });
+    await signInWithRedirect(auth, provider);
+  };
+
   /**
    * DIRECT GOOGLE SIGN IN
    * Uses standard Firebase GoogleAuthProvider (NO Workspace scopes) so all CAs
    * can sign in without triggering unverified Workspace scope 403 blocks.
+   * Falls back to signInWithRedirect on mobile browsers when popups are blocked.
    */
   const loginWithGoogle = async () => {
+    if (isInAppBrowser()) {
+      throw new Error(
+        'Google blocks sign-in inside WhatsApp, Instagram, or other in-app browsers. Please open this URL directly in Chrome or Safari.'
+      );
+    }
     setIsLoading(true);
     setAuthError(null);
     isManualAuthInProgressRef.current = true;
@@ -296,113 +550,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const result = await signInWithPopup(auth, provider);
-      const googleEmail = (result.user.email || '').toLowerCase().trim();
-
-      // Check Super Admin or Supreme Admin
-      const adminRole = getAdminRoleForEmail(googleEmail);
-      if (adminRole) {
-        const defaultName = adminRole === 'supreme' ? 'Supreme Administrator' : 'Super Administrator';
-        const adminUser = {
-          uid: result.user.uid,
-          email: googleEmail,
-          displayName: result.user.displayName || defaultName
-        };
-        const adminData: AdminUser = {
-          uid: result.user.uid,
-          email: googleEmail,
-          name: result.user.displayName || defaultName,
-          role: adminRole,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-
-        try {
-          await setDoc(doc(db, 'admins', result.user.uid), adminData, { merge: true });
-        } catch (e) {
-          console.warn('Admin doc sync note:', e);
-        }
-
-        localStorage.setItem(
-          SESSION_STORAGE_KEY,
-          JSON.stringify({
-            user: adminUser,
-            role: adminRole,
-            adminProfile: adminData,
-            caProfile: null
-          })
-        );
-
-        setCurrentUser(adminUser);
-        setRole(adminRole);
-        setAdminProfile(adminData);
-        setCaProfile(null);
-        return;
-      }
-
-      // Check Campus Ambassadors via precise non-recursive lookup
-      const lookupRes = await lookupCampusAmbassadorByEmail(googleEmail);
-      if (lookupRes.status === 'permission_denied' || lookupRes.status === 'error') {
-        console.error(
-          '[FirebaseAuth/Firestore] Google Sign-in CA lookup failed - errorCode:',
-          lookupRes.errorCode,
-          '| message:',
-          lookupRes.errorMessage
-        );
-        setAuthError(formatAuthLookupError({ code: lookupRes.errorCode, message: lookupRes.errorMessage }));
-        setCurrentUser(result.user);
-        setRole(null);
-        setCaProfile(null);
-        setAdminProfile(null);
-        return;
-      }
-
-      if (lookupRes.status === 'found') {
-        const matchedCA = lookupRes.ca;
-        if (matchedCA.allowGoogleLogin === false) {
-          await signOut(auth).catch(() => {});
-          throw new Error('Google Sign-in is not enabled for this Ambassador account. Please log in using your CA ID/Email and Password.');
-        }
-        if (matchedCA.status === 'suspended') {
-          await signOut(auth).catch(() => {});
-          throw new Error('Your Campus Ambassador account is suspended by the Super Administrator.');
-        }
-        if (matchedCA.status === 'deactivated') {
-          await signOut(auth).catch(() => {});
-          throw new Error('Your Campus Ambassador account is currently deactivated.');
-        }
-
-        const caUser = {
-          uid: result.user.uid || matchedCA.uid,
-          email: (matchedCA.email || googleEmail).toLowerCase().trim(),
-          displayName: matchedCA.name
-        };
-
-        localStorage.setItem(
-          SESSION_STORAGE_KEY,
-          JSON.stringify({
-            user: caUser,
-            role: 'ca',
-            caProfile: matchedCA,
-            adminProfile: null
-          })
-        );
-
-        setCurrentUser(caUser);
-        setRole('ca');
-        setCaProfile(matchedCA);
-        setAdminProfile(null);
-        return;
-      }
-
-      // Empty snapshots: explicitly surface not registered reason
-      console.warn('[FirebaseAuth/Firestore] Google account not registered as CA:', googleEmail);
-      setAuthError(formatEmptyLookupReason(googleEmail));
-      setCurrentUser(result.user);
-      setRole(null);
-      setCaProfile(null);
-      setAdminProfile(null);
+      await applyGoogleSignInResult(result);
     } catch (error: any) {
       console.error('[FirebaseAuth] Google Sign-In errorCode:', error?.code || 'unknown', '| message:', error?.message, error);
+      if (shouldFallbackToRedirect(error)) {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        savePendingOAuthFlow({ mode: 'login', startedAt: Date.now() });
+        await signInWithRedirect(auth, provider);
+        return;
+      }
       const errCode = error?.code || '';
       const errMsg = (error?.message || '').toLowerCase();
       if (
@@ -414,7 +571,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         errMsg.includes('verification')
       ) {
         throw new Error(
-          `Google Sign-In failed (${errCode || 'access_denied'}): ${error?.message || 'Popup was blocked or closed.'} You can also sign in using your Email/CA ID and Password above.`
+          `${formatMobileOAuthError(error)} You can also sign in using your Email/CA ID and Password above.`
         );
       }
       throw error;
@@ -695,13 +852,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         adminProfile,
         isLoading,
         authError,
+        workspaceRedirectNotice,
+        clearWorkspaceRedirectNotice,
         isFirestoreConnected,
         isCloudAuthenticated,
         isAdminGmailConnected,
         workspaceAuthorizedEmail,
         connectAdminGmail,
+        connectAdminGmailRedirect,
         connectCloudAdminSession,
         loginWithGoogle,
+        loginWithGoogleRedirect,
         loginWithCredentials,
         loginDirectSuperAdmin,
         logout,

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth, BOOTSTRAP_ADMIN_EMAIL } from '../context/AuthContext';
 import { Mail, Lock, ArrowRight, AlertCircle, Search, Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { isInAppBrowser, isInsideIframe, isMobileBrowser } from '../services/googleWorkspaceAuth';
 
 interface LoginPageProps {
   onGoToVerify: () => void;
@@ -14,12 +15,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onGoToPrivacy,
   onGoToTerms
 }) => {
-  const { loginWithGoogle, loginWithCredentials, loginDirectSuperAdmin, isLoading } = useAuth();
+  const { loginWithGoogle, loginWithGoogleRedirect, loginWithCredentials, loginDirectSuperAdmin, isLoading } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,6 +50,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       await loginWithGoogle();
     } catch (err: any) {
       setError(err.message || 'Google Sign-in failed. Please try again.');
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setError(null);
+    try {
+      await loginWithGoogleRedirect();
+    } catch (err: any) {
+      setError(err.message || 'Mobile redirect Google Sign-in failed.');
+    }
+  };
+
+  const handleCopyUrl = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      // ignore
     }
   };
 
@@ -196,6 +218,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </svg>
               <span>Continue with Google</span>
             </button>
+
+            {isMobileBrowser() && !isInsideIframe() && (
+              <button
+                type="button"
+                onClick={handleGoogleRedirectSignIn}
+                disabled={isLoading || isSubmitting}
+                className="w-full py-2 px-4 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-800 transition disabled:opacity-50"
+              >
+                Sign in via Mobile Redirect (No Popup)
+              </button>
+            )}
+
+            {isInAppBrowser() && (
+              <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-[11px] text-amber-900 space-y-2">
+                <p>
+                  Google blocks sign-in inside WhatsApp, Instagram, or in-app browsers. Open this page in Chrome or Safari.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyUrl}
+                  className="px-2.5 py-1 bg-white border border-amber-300 rounded-lg font-bold text-amber-900 hover:bg-amber-100 transition"
+                >
+                  {copiedLink ? 'Link Copied!' : 'Copy App Link'}
+                </button>
+              </div>
+            )}
+
             <p className="text-[10px] text-gray-500 text-center leading-relaxed">
               Campus Ambassadors can sign in anytime using their <span className="font-semibold text-gray-700">Email / CA ID &amp; Password</span> above. If Google Sign-In shows an access-blocked message, the Super Admin must set OAuth Consent Screen to <span className="font-semibold text-gray-700">In Production</span> in Google Cloud Console.
             </p>

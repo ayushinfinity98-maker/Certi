@@ -7,7 +7,10 @@ import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import {
   MAIN_ADMIN_EMAIL,
+  WorkspaceRedirectStartedError,
   formatPrivilegedAdminEmails,
+  isInsideIframe,
+  isMobileBrowser,
   isPrivilegedAdminEmail
 } from '../services/googleWorkspaceAuth';
 
@@ -26,7 +29,7 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
   ca,
   onSent
 }) => {
-  const { role, currentUser, workspaceAuthorizedEmail, isAdminGmailConnected, connectAdminGmail } = useAuth();
+  const { role, currentUser, workspaceAuthorizedEmail, isAdminGmailConnected, connectAdminGmail, connectAdminGmailRedirect } = useAuth();
   const [isSending, setIsSending] = useState(false);
   const [isConnectingGmail, setIsConnectingGmail] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
@@ -54,11 +57,31 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
         });
       }
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        return;
+      }
       setSendResult({
         success: false,
         message: err.message || 'Could not authorize Google account.'
       });
     } finally {
+      setIsConnectingGmail(false);
+    }
+  };
+
+  const handleConnectAdminGmailRedirect = async () => {
+    setIsConnectingGmail(true);
+    setSendResult(null);
+    try {
+      await connectAdminGmailRedirect();
+    } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        return;
+      }
+      setSendResult({
+        success: false,
+        message: err.message || 'Could not start mobile Google redirect.'
+      });
       setIsConnectingGmail(false);
     }
   };
@@ -204,15 +227,27 @@ export const SendEmailModal: React.FC<SendEmailModalProps> = ({
                 : `Direct delivery uses an authorized Admin Gmail (${formatPrivilegedAdminEmails()}). Sending without Admin authorization queues the email in the Admin Email Dispatch Queue.`}
             </p>
             {isAdminUser && (
-              <button
-                type="button"
-                onClick={handleConnectAdminGmail}
-                disabled={isConnectingGmail}
-                className="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold transition flex items-center space-x-1.5"
-              >
-                <Chrome className="w-3.5 h-3.5 text-blue-600" />
-                <span>{isConnectingGmail ? 'Connecting...' : `Authorize Gmail (${activeSenderEmail})`}</span>
-              </button>
+              <div className="flex items-center flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleConnectAdminGmail}
+                  disabled={isConnectingGmail}
+                  className="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold transition flex items-center space-x-1.5"
+                >
+                  <Chrome className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{isConnectingGmail ? 'Connecting...' : `Authorize Gmail (${activeSenderEmail})`}</span>
+                </button>
+                {isMobileBrowser() && !isInsideIframe() && (
+                  <button
+                    type="button"
+                    onClick={handleConnectAdminGmailRedirect}
+                    disabled={isConnectingGmail}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition"
+                  >
+                    Mobile Redirect
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : (

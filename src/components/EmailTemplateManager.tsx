@@ -12,7 +12,10 @@ import { Mail, Save, Eye, Send, CheckCircle2, AlertCircle, Sparkles, Chrome } fr
 import { useAuth } from '../context/AuthContext';
 import {
   MAIN_ADMIN_EMAIL,
+  WorkspaceRedirectStartedError,
   formatPrivilegedAdminEmails,
+  isInsideIframe,
+  isMobileBrowser,
   isPrivilegedAdminEmail
 } from '../services/googleWorkspaceAuth';
 
@@ -22,7 +25,7 @@ interface EmailTemplateManagerProps {
 }
 
 export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ adminUid, adminEmail }) => {
-  const { isAdminGmailConnected, workspaceAuthorizedEmail, connectAdminGmail } = useAuth();
+  const { isAdminGmailConnected, workspaceAuthorizedEmail, connectAdminGmail, connectAdminGmailRedirect } = useAuth();
   const activeSenderEmail =
     workspaceAuthorizedEmail && isPrivilegedAdminEmail(workspaceAuthorizedEmail)
       ? workspaceAuthorizedEmail
@@ -117,7 +120,7 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
     setIsConnectingGmail(true);
     setTestStatus(null);
     try {
-      const res = await connectAdminGmail();
+      const res = await connectAdminGmail('templates');
       if (!isPrivilegedAdminEmail(res.email)) {
         setTestStatus({
           type: 'error',
@@ -125,11 +128,31 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
         });
       }
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        return;
+      }
       setTestStatus({
         type: 'error',
         message: err.message || 'Could not authorize Google account.'
       });
     } finally {
+      setIsConnectingGmail(false);
+    }
+  };
+
+  const handleConnectGmailRedirect = async () => {
+    setIsConnectingGmail(true);
+    setTestStatus(null);
+    try {
+      await connectAdminGmailRedirect('templates');
+    } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        return;
+      }
+      setTestStatus({
+        type: 'error',
+        message: err.message || 'Could not start mobile Google redirect.'
+      });
       setIsConnectingGmail(false);
     }
   };
@@ -426,6 +449,16 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
                   <Chrome className="w-3.5 h-3.5 text-blue-600" />
                   <span>{isConnectingGmail ? 'Connecting...' : `Connect ${activeSenderEmail}`}</span>
                 </button>
+                {isMobileBrowser() && !isInsideIframe() && (
+                  <button
+                    type="button"
+                    onClick={handleConnectGmailRedirect}
+                    disabled={isConnectingGmail}
+                    className="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold transition"
+                  >
+                    Mobile Redirect Auth
+                  </button>
+                )}
               </div>
             ) : (
               <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-800 flex items-center space-x-1.5">

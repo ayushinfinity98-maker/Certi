@@ -47,7 +47,12 @@ import {
 } from 'lucide-react';
 import { processSignatureImageFile, generateScriptSignatureDataUrl } from '../utils/signatureUtils';
 import { importFromGoogleSlide, SlideAuthError } from '../services/googleSlidesService';
-import { authorizeGoogleWorkspacePopup, getWorkspaceAuthToken, MAIN_ADMIN_EMAIL } from '../services/googleWorkspaceAuth';
+import {
+  MAIN_ADMIN_EMAIL,
+  WorkspaceRedirectStartedError,
+  authorizeGoogleWorkspacePopup,
+  getWorkspaceAuthToken
+} from '../services/googleWorkspaceAuth';
 import { PlaceholdersModal } from './PlaceholdersModal';
 
 interface CertificateDesignerProps {
@@ -508,7 +513,10 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({ adminU
     try {
       let token = getWorkspaceAuthToken();
       if (!token) {
-        const authRes = await authorizeGoogleWorkspacePopup(adminEmail || MAIN_ADMIN_EMAIL);
+        const authRes = await authorizeGoogleWorkspacePopup(adminEmail || MAIN_ADMIN_EMAIL, {
+          allowRedirectFallback: true,
+          returnTab: 'designer'
+        });
         token = authRes.accessToken;
       }
 
@@ -517,7 +525,10 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({ adminU
         imported = await importFromGoogleSlide(url, token);
       } catch (err) {
         if (err instanceof SlideAuthError) {
-          const authRes = await authorizeGoogleWorkspacePopup(adminEmail || MAIN_ADMIN_EMAIL);
+          const authRes = await authorizeGoogleWorkspacePopup(adminEmail || MAIN_ADMIN_EMAIL, {
+            allowRedirectFallback: true,
+            returnTab: 'designer'
+          });
           imported = await importFromGoogleSlide(url, authRes.accessToken);
         } else {
           throw err;
@@ -542,6 +553,13 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({ adminU
         message: `Synced from "${imported.presentationTitle || 'Google Slide'}": copied ${imported.elementCount} element(s), font styles, colors${imported.hasBackground ? ', and slide background' : ''}. Click "Save Template" to apply!`
       });
     } catch (err: any) {
+      if (err instanceof WorkspaceRedirectStartedError || err?.name === 'WorkspaceRedirectStartedError') {
+        setSlideSyncStatus({
+          type: 'success',
+          message: 'Redirecting to Google for mobile authentication...'
+        });
+        return;
+      }
       setSlideSyncStatus({
         type: 'error',
         message: err.message || 'Could not import from Google Slide.'

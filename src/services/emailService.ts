@@ -15,6 +15,7 @@ import {
 } from './googleWorkspaceAuth';
 
 export const DEFAULT_TEMPLATE_ID = 'default_certificate';
+export const OFFICIAL_SENDER_NAME = 'Google Student Ambassador Program 2026';
 
 export const INITIAL_EMAIL_TEMPLATE: EmailTemplate = {
   id: DEFAULT_TEMPLATE_ID,
@@ -38,7 +39,7 @@ Warm regards,
 {{ca_name}}
 Campus Ambassador, Google Student Ambassador Program 2026`,
   footer: 'This is an official communication from the Google Student Ambassador Program 2026. Certificates are cryptographically stamped with unique QR validation identifiers.',
-  senderName: 'Google Student Ambassador Program 2026',
+  senderName: OFFICIAL_SENDER_NAME,
   senderEmail: MAIN_ADMIN_EMAIL
 };
 
@@ -47,8 +48,11 @@ function normalizeEmailTemplate(data: EmailTemplate): EmailTemplate {
     !data.senderEmail || data.senderEmail === 'ambassador-certificates@google-student-ambassador.org'
       ? MAIN_ADMIN_EMAIL
       : data.senderEmail;
+  const rawName = (data.senderName || '').replace(/[\r\n]/g, '').trim();
+  const effectiveSenderName = !rawName || rawName.includes('@') ? OFFICIAL_SENDER_NAME : rawName;
   return {
     ...data,
+    senderName: effectiveSenderName,
     senderEmail: effectiveSenderEmail
   };
 }
@@ -110,6 +114,10 @@ export async function updateEmailTemplate(template: EmailTemplate, adminUid: str
     Object.entries({
       ...template,
       id: DEFAULT_TEMPLATE_ID,
+      senderName:
+        template.senderName?.trim() && !template.senderName.includes('@')
+          ? template.senderName.trim()
+          : OFFICIAL_SENDER_NAME,
       senderEmail: template.senderEmail || MAIN_ADMIN_EMAIL,
       updatedBy: adminUid,
       updatedAt: new Date().toISOString()
@@ -334,10 +342,15 @@ export async function dispatchCertificateEmail(
     });
 
     // Send real email via authorized Admin / Supreme Gmail API
+    const effectiveFromName =
+      activeTemplate.senderName?.trim() && !activeTemplate.senderName.includes('@')
+        ? activeTemplate.senderName.trim()
+        : OFFICIAL_SENDER_NAME;
+
     await sendEmailViaGmailApi({
       to: student.email,
       toName: student.fullName,
-      fromName: activeTemplate.senderName || 'Google Student Ambassador Program 2026',
+      fromName: effectiveFromName,
       fromEmail: activeSenderEmail,
       subject: rendered.subject,
       textBody: `${finalBody}\n\nVerify Online (Copy Certificate ID, Verification Link & View Verified On Date):\n${verificationUrl}\n\n---\n${rendered.footer}`,
@@ -388,9 +401,14 @@ export async function sendTestEmailViaGmail(params: {
 
   const activeSenderEmail = getActiveAdminGmailEmail();
 
+  const effectiveFromName =
+    params.senderName?.trim() && !params.senderName.includes('@')
+      ? params.senderName.trim()
+      : OFFICIAL_SENDER_NAME;
+
   return await sendEmailViaGmailApi({
     to: params.to,
-    fromName: params.senderName || 'Google Student Ambassador Program 2026',
+    fromName: effectiveFromName,
     fromEmail: activeSenderEmail,
     subject: `[TEST] ${params.subject}`,
     textBody: `${params.body}\n\n---\n${params.footer}`

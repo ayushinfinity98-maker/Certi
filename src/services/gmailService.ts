@@ -31,14 +31,30 @@ function encodeBase64Url(input: string): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+const OFFICIAL_DEFAULT_FROM_NAME = 'Google Student Ambassador Program 2026';
+
 function encodeMimeHeaderWord(text: string): string {
-  // Use RFC 2047 UTF-8 Base64 encoding for non-ASCII safety in headers
-  const bytes = new TextEncoder().encode(text);
+  const clean = text.replace(/[\r\n]+/g, ' ').trim();
+  if (/^[\x20-\x7E]*$/.test(clean)) {
+    return clean;
+  }
+  // Use RFC 2047 UTF-8 Base64 encoding only when non-ASCII characters exist
+  const bytes = new TextEncoder().encode(clean);
   let binary = '';
   bytes.forEach(b => {
     binary += String.fromCharCode(b);
   });
   return `=?UTF-8?B?${btoa(binary)}?=`;
+}
+
+function formatMimeAddress(displayName: string, email: string): string {
+  const cleanEmail = email.replace(/[\r\n<>"]/g, '').trim();
+  const cleanName = displayName.replace(/["\\\r\n]/g, '').trim();
+  if (!cleanName) return cleanEmail;
+  if (/^[\x20-\x7E]+$/.test(cleanName)) {
+    return `"${cleanName}" <${cleanEmail}>`;
+  }
+  return `${encodeMimeHeaderWord(cleanName)} <${cleanEmail}>`;
 }
 
 function stripDataUrlPrefix(dataUrlOrBase64: string): string {
@@ -90,10 +106,13 @@ export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ m
       : isPrivilegedAdminEmail(params.fromEmail)
       ? params.fromEmail.toLowerCase().trim()
       : MAIN_ADMIN_EMAIL;
-  const safeFromName = params.fromName.replace(/["\r\n]/g, '').trim() || 'Google Student Ambassador Program 2026';
+  const rawFromName = (params.fromName || '').replace(/["\\\r\n]/g, '').trim();
+  const safeFromName =
+    rawFromName && !rawFromName.includes('@') ? rawFromName : OFFICIAL_DEFAULT_FROM_NAME;
   const safeToEmail = params.to.trim();
-  const safeToName = (params.toName || '').replace(/["\r\n]/g, '').trim();
-  const toHeader = safeToName ? `${encodeMimeHeaderWord(safeToName)} <${safeToEmail}>` : safeToEmail;
+  const safeToName = (params.toName || '').replace(/["\\\r\n]/g, '').trim();
+  const fromHeader = formatMimeAddress(safeFromName, cleanFromEmail);
+  const toHeader = safeToName ? formatMimeAddress(safeToName, safeToEmail) : safeToEmail;
 
   const mixedBoundary = `mixed_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const altBoundary = `alt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -103,9 +122,9 @@ export async function sendEmailViaGmailApi(params: SendGmailParams): Promise<{ m
     `<div style="font-family: Arial, Helvetica, sans-serif; color: #202124; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${formatTextWithClickableLinks(params.textBody)}</div>`;
 
   const headers = [
-    `From: ${encodeMimeHeaderWord(safeFromName)} <${cleanFromEmail}>`,
+    `From: ${fromHeader}`,
     `To: ${toHeader}`,
-    `Reply-To: ${cleanFromEmail}`,
+    `Reply-To: ${fromHeader}`,
     `Subject: ${encodeMimeHeaderWord(params.subject)}`,
     'MIME-Version: 1.0'
   ];

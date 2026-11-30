@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { EmailTemplate } from '../types';
-import { getActiveEmailTemplate, subscribeToActiveEmailTemplate, updateEmailTemplate, sendTestEmailViaGmail } from '../services/emailService';
+import {
+  OFFICIAL_SENDER_NAME,
+  getActiveEmailTemplate,
+  subscribeToActiveEmailTemplate,
+  updateEmailTemplate,
+  sendTestEmailViaGmail
+} from '../services/emailService';
 import { logEmailTemplateChange } from '../services/dataService';
 import { Mail, Save, Eye, Send, CheckCircle2, AlertCircle, Sparkles, Chrome } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -27,7 +33,7 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [footer, setFooter] = useState('');
-  const [senderName, setSenderName] = useState('');
+  const [senderName, setSenderName] = useState(OFFICIAL_SENDER_NAME);
   const [senderEmail, setSenderEmail] = useState(activeSenderEmail);
   const [testEmailAddress, setTestEmailAddress] = useState(activeSenderEmail);
 
@@ -88,7 +94,7 @@ export const EmailTemplateManager: React.FC<EmailTemplateManagerProps> = ({ admi
         subject,
         body,
         footer,
-        senderName,
+        senderName: senderName.trim() || OFFICIAL_SENDER_NAME,
         senderEmail,
         updatedBy: adminUid,
         updatedAt: new Date().toISOString()

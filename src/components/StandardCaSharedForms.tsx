@@ -23,8 +23,10 @@ import {
   Copy,
   X,
   XCircle,
-  CheckCircle2
+  CheckCircle2,
+  Download
 } from 'lucide-react';
+import { exportFormResponsesToCsv } from '../utils/csvExport';
 
 interface StandardCaSharedFormsProps {
   ca: CampusAmbassador;
@@ -283,9 +285,21 @@ export const StandardCaSharedForms: React.FC<StandardCaSharedFormsProps> = ({
               Students Who Filled Forms Via Your Link ({submissions.length})
             </h4>
           </div>
-          <span className="text-[11px] text-gray-400">
-            All responses filled through your share link automatically appear here and sync to your Students &amp; Certificates tab.
-          </span>
+          <div className="flex items-center space-x-2 flex-wrap gap-2">
+            <span className="text-[11px] text-gray-400">
+              All responses filled through your share link automatically appear here and sync to your Students &amp; Certificates tab.
+            </span>
+            <button
+              type="button"
+              onClick={() => exportFormResponsesToCsv(submissions, `form-responses-${ca.caId || 'ca'}`)}
+              disabled={submissions.length === 0}
+              className="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold shadow-2xs transition flex items-center space-x-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Export form responses to CSV"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Export Responses CSV ({submissions.length})</span>
+            </button>
+          </div>
         </div>
 
         {submissions.length === 0 ? (

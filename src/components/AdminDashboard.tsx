@@ -27,7 +27,8 @@ import {
   Trash2,
   Crown,
   Sliders,
-  Upload
+  Upload,
+  Download
 } from 'lucide-react';
 import { CampusAmbassador, Certificate, EmailLog, AuditLog, Student } from '../types';
 import { 
@@ -58,6 +59,7 @@ import { ReadymadeCertificatePage } from './ReadymadeCertificatePage';
 import { EditCertificateModal } from './EditCertificateModal';
 import { AuditLogsView } from './AuditLogsView';
 import { checkAndSeedDemoDataIfEmpty } from '../services/seedData';
+import { exportStudentsToCsv } from '../utils/csvExport';
 import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
@@ -1186,7 +1188,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
               </select>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-2 flex-wrap gap-2">
               {selectedStudentIds.size > 0 && (
                 <button
                   type="button"
@@ -1201,6 +1203,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUid, adminE
                   <span>Delete Selected ({selectedStudentIds.size})</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  exportStudentsToCsv(filteredAllStudents, 'all-students', {
+                    caByUid,
+                    certById
+                  })
+                }
+                disabled={filteredAllStudents.length === 0}
+                className="px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold shadow-2xs transition flex items-center space-x-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Export visible student records to CSV"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Export CSV ({filteredAllStudents.length})</span>
+              </button>
 
               <button
                 type="button"

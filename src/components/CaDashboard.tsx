@@ -58,6 +58,7 @@ import {
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { retryEmailDispatch } from '../services/emailService';
+import { exportStudentsToCsv } from '../utils/csvExport';
 
 interface CaDashboardProps {
   ca: CampusAmbassador;
@@ -643,6 +644,23 @@ export const CaDashboard: React.FC<CaDashboardProps> = ({ ca: initialCa, actorEm
                 Bulk Issue ({selectedStudentIds.size})
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() =>
+                exportStudentsToCsv(
+                  filteredStudents,
+                  `students-${ca.caId || 'ca'}`,
+                  { fallbackCa: ca }
+                )
+              }
+              disabled={filteredStudents.length === 0}
+              className="px-3 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 rounded-xl text-xs font-semibold shadow-2xs transition flex items-center disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Export visible student records to CSV"
+            >
+              <Download className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+              Export CSV ({filteredStudents.length})
+            </button>
 
             <button
               type="button"

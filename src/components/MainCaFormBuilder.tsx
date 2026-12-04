@@ -37,8 +37,10 @@ import {
   AlertCircle,
   Sparkles,
   FileText,
-  UserCheck
+  UserCheck,
+  Download
 } from 'lucide-react';
+import { exportFormResponsesToCsv } from '../utils/csvExport';
 
 interface MainCaFormBuilderProps {
   ca: CampusAmbassador;
@@ -811,7 +813,7 @@ export const MainCaFormBuilder: React.FC<MainCaFormBuilderProps> = ({
               </span>
             )}
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 flex-wrap gap-2">
             {forms.length > 1 && (
               <select
                 value={formFilter}
@@ -824,6 +826,23 @@ export const MainCaFormBuilder: React.FC<MainCaFormBuilderProps> = ({
                 ))}
               </select>
             )}
+            <button
+              type="button"
+              onClick={() =>
+                exportFormResponsesToCsv(
+                  filteredSubmissions,
+                  formFilter !== 'all'
+                    ? `form-responses-${forms.find(f => f.id === formFilter)?.title || 'form'}`
+                    : 'all-form-responses'
+                )
+              }
+              disabled={filteredSubmissions.length === 0}
+              className="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold shadow-2xs transition flex items-center space-x-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Export visible form responses to CSV"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Export Responses CSV ({filteredSubmissions.length})</span>
+            </button>
           </div>
         </div>
 
